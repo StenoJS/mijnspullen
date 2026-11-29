@@ -8,6 +8,8 @@ Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat i
   genummerde dozen die leeg zijn, met hun foto. Dozen op een plek met *opgevouwen* of *lege dozen* in de naam staan
   vooraan. Tik op zo'n doos om hem te hergebruiken in plaats van een nieuw nummer te nemen: hij verhuist naar de plek
   waar je nu bent en nummer, foto en label blijven kloppen. Bij *Foto van een open doos* komt de inhoud in die doos.
+- **Labels van een selectie printen.** In selectiemodus staat een knop *Labels*: je krijgt het printscherm met alleen
+  de labels van wat je geselecteerd hebt.
 - Typ je een nummer van een doos die al bestaat maar leeg is, dan kun je hem meteen hergebruiken.
 - Een doos telt als leeg als er niets meer in zit (ook geen andere container). Geen databasewijziging.
 

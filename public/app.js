@@ -198,6 +198,10 @@ function bulkBar(redraw) {
     h('button', { class: 'btn sm', onclick: async () => { const r = await pickLocation(null, null, true); if (r) run({ action: 'move', parent_id: r.id }, (n) => `${n} verplaatst`); } }, icon('move'), 'Verplaatsen'),
     h('button', { class: 'btn sm', onclick: async () => { const t = await pickTag(); if (t) run({ action: t.remove ? 'untag' : 'tag', tag_id: t.id }, (n) => `Tag ${t.remove ? 'weggehaald bij' : 'gezet op'} ${n}`); } }, icon('tag'), 'Tag'),
     h('button', { class: 'btn sm', onclick: () => run({ action: 'list', value: true }, (n) => `${n} op de lijst`) }, icon('cart'), 'Op lijst'),
+    h('button', { class: 'btn sm', onclick: () => {
+      if (!sel.ids.size) { toast('Selecteer eerst iets', true); return; }
+      const ids = [...sel.ids].join(','); sel.on = false; sel.ids.clear(); location.hash = `#/labels/0?ids=${ids}`;
+    } }, icon('qr'), 'Labels'),
     h('button', { class: 'btn sm', onclick: async () => { const c = await pickCondition(); if (c !== undefined) run({ action: 'condition', value: c }, (n) => `Staat ${c ? `"${condName(c)}"` : 'leeggemaakt'} bij ${n} item${n === 1 ? '' : 's'}`); } }, 'Staat'),
     h('button', { class: 'btn sm danger', onclick: async () => {
       if (!sel.ids.size) return;
@@ -1530,7 +1534,9 @@ function label(n) {
 }
 
 async function viewLabels(id, q, token) {
-  const opts = { items: q.items === '1', size: q.size || 'm', only: q.only === '1' };
+  // ids: alleen deze (uit de selectiebalk), in de volgorde van de lijst.
+  const ids = String(q.ids || '').split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  const opts = { items: q.items === '1', size: q.size || 'm', only: q.only === '1', ids: ids.length ? ids.join(',') : '' };
   const load = async () => {
     let list;
     if (opts.only && id) list = [(await api('GET', `/api/things/${id}`)).thing];
@@ -1541,20 +1547,23 @@ async function viewLabels(id, q, token) {
       const byId = new Map(nodes.map((n) => [n.id, n]));
       list = [];
       const walk = (pid) => (kids.get(pid) || []).forEach((n) => { if (n.is_container || opts.items) list.push(n); walk(n.id); });
-      if (id && byId.get(id)) list.push(byId.get(id));
-      walk(id || 0);
+      if (ids.length) list = ids.map((x) => byId.get(x)).filter(Boolean);
+      else {
+        if (id && byId.get(id)) list.push(byId.get(id));
+        walk(id || 0);
+      }
       const names = new Map(nodes.map((n) => [n.id, n]));
       for (const n of list) { const p = []; let c = names.get(n.parent_id); while (c && p.length < 20) { p.unshift(c.name); c = names.get(c.parent_id); } n.where = p.join(' › '); }
     }
     if (stale(token)) return;
     const main = shell('Labels', { back: id ? `#/c/${id}` : '#/', tab: 'home', actions: h('button', { class: 'btn icon ghost', 'aria-label': 'Printen', onclick: () => window.print() }, icon('print')) });
-    const setQ = (k, v) => { const p = new URLSearchParams({ ...(opts.items ? { items: '1' } : {}), size: opts.size, ...(opts.only ? { only: '1' } : {}) }); p.set(k, v); if (!v) p.delete(k); location.hash = `#/labels/${id || 0}?${p}`; };
+    const setQ = (k, v) => { const p = new URLSearchParams({ ...(opts.items ? { items: '1' } : {}), size: opts.size, ...(opts.only ? { only: '1' } : {}), ...(opts.ids ? { ids: opts.ids } : {}) }); p.set(k, v); if (!v) p.delete(k); location.hash = `#/labels/${id || 0}?${p}`; };
     main.append(
       h('div', { class: 'card noprint' },
         h('p', { style: 'margin:0 0 10px' }, `${list.length} label${list.length === 1 ? '' : 's'}. Print op stickervel of gewoon papier en knip uit. Scannen opent meteen de juiste plek.`),
         h('div', { class: 'chips', style: 'margin:0' },
           [['s', 'Klein'], ['m', 'Middel'], ['l', 'Groot']].map(([k, l]) => h('button', { class: 'chip' + (opts.size === k ? ' on' : ''), onclick: () => setQ('size', k) }, l)),
-          !opts.only && h('button', { class: 'chip' + (opts.items ? ' on' : ''), onclick: () => setQ('items', opts.items ? '' : '1') }, 'Ook items'),
+          !opts.only && !opts.ids && h('button', { class: 'chip' + (opts.items ? ' on' : ''), onclick: () => setQ('items', opts.items ? '' : '1') }, 'Ook items'),
           h('button', { class: 'chip on', onclick: () => window.print() }, icon('print'), 'Printen'))),
       list.length ? h('div', { class: `labels size-${opts.size}` }, list.map((n) => label(n)))
         : h('div', { class: 'empty' }, 'Geen containers om een label voor te maken.'));
