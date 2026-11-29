@@ -61,6 +61,9 @@ Tags zijn labels zoals *Kerst*, *Lego* of *Keuken*. Een tag kan subtags hebben (
 
 Het zoekveld op het startscherm zoekt al tijdens het typen in naam, omschrijving, notities, barcode en tagnamen.
 **Zoeken** heeft daarnaast filters: bijna op, verloopt binnenkort, favoriet, uitgeleend en per tag.
+Onder elk resultaat staat waar het ligt. Is de regel te lang, dan wordt het begin ingekort en blijft de plek
+zelf (bijvoorbeeld **Doos 126**) altijd heel en vet zichtbaar: *Opslagr… › **Doos 126***. Op de computer zie je
+het volledige pad als je er met de muis op gaat staan.
 
 Je kunt op **meerdere tags tegelijk** filteren: tik een tag aan en daarna nog een (*+ naam*), of vink er meerdere aan
 via *Alle tags…*. Standaard zie je alleen items met **alle** gekozen tags (bijvoorbeeld *Kerst* én *Zolder*). Tik op

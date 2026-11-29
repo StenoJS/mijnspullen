@@ -2,6 +2,14 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.2.1 — pad leesbaar, selectiebalk (2026-11-29)
+
+- **De doos staat altijd in beeld.** In zoekresultaten werd het locatiepad aan het eind afgekapt (*Opslagruimte › Doos…*),
+  zodat juist het doosnummer wegviel. Nu wordt het begin ingekort en blijft de directe plek heel en vet zichtbaar:
+  *Opslagr… › **Doos 126***. Zo zie je ook bij gelijknamige items op 2 plekken meteen welke waar ligt.
+- **Onderste item aanvinkbaar.** In selectiemodus lag de selectiebalk over het onderste item. De lijst krijgt nu
+  onderaan precies zoveel extra ruimte als de balk hoog is, zodat je er ook het laatste item mee kunt aanvinken.
+
 ## 1.2.0 — deel van een item verplaatsen (2026-11-29)
 
 - **Deel verplaatsen.** Heb je 2 van iets en neem je er 1 mee, open dan het item en tik *Deel verplaatsen*. Kies

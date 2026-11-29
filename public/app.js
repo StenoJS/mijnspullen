@@ -204,6 +204,8 @@ function bulkBar(redraw) {
     } }, icon('trash'), 'Verwijderen'),
     h('button', { class: 'btn sm ghost', onclick: () => { sel.on = false; sel.ids.clear(); redraw(); } }, 'Klaar')));
   sel.count();
+  // Ruimte onder de lijst zo hoog als de balk, zodat het onderste item niet onder de balk verdwijnt.
+  if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty('--bulk-h', `${bar.firstChild.offsetHeight}px`)).observe(bar.firstChild);
   return bar;
 }
 async function pickTag() {
@@ -222,6 +224,14 @@ function badgesFor(t) {
   for (const tid of t.tag_ids.slice(0, 3)) { const g = tagById(tid); if (g) b.push(h('span', { class: 'badge tag', style: `background:${g.color};color:${textOn(g.color)}` }, g.name)); }
   return b;
 }
+// Locatiepad in één regel: de directe plek (bv. Doos 126) blijft altijd heel zichtbaar,
+// de bovenliggende plekken worden ingekort als er te weinig ruimte is.
+function pathLine(path) {
+  const last = path[path.length - 1].name;
+  const lead = path.slice(0, -1).map((p) => p.name).join(' › ');
+  return h('span', { class: 'path', title: path.map((p) => p.name).join(' › ') },
+    lead && h('span', { class: 'path-lead' }, lead), lead && h('span', { class: 'path-sep' }, '›'), h('span', { class: 'path-last' }, last));
+}
 function thingRow(t, { showPath } = {}) {
   const go = () => {
     if (sel.swallow) { sel.swallow = false; return; } // de klik bij het loslaten na lang indrukken
@@ -235,7 +245,7 @@ function thingRow(t, { showPath } = {}) {
   };
   const thumb = h('div', { class: 'thumb' }, t.cover_image_id ? h('img', { src: `/api/images/${t.cover_image_id}?thumb=1`, loading: 'lazy', alt: '' }) : icon(t.is_container ? 'folder' : 'box'));
   let sub = '';
-  if (showPath && t.path.length) sub = t.path.map((p) => p.name).join(' › ');
+  if (showPath && t.path.length) sub = pathLine(t.path);
   else if (t.is_container) { const n = t.item_total ?? t.child_count; sub = n === 1 ? '1 item' : `${num(n)} items`; }
   else if (t.description) sub = t.description;
   const row = h('div', { class: 'row' + (t.is_container ? ' container' : '') + (sel.on && sel.ids.has(t.id) ? ' picked' : ''), role: 'link', tabindex: '0', onclick: go, onkeydown: (e) => { if (e.key === 'Enter') go(); } },

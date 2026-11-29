@@ -82,6 +82,10 @@ main { flex: 1; padding: 4px 16px 110px; }
 .row .main { flex: 1; min-width: 0; }
 .row .name { font-weight: 600; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.25; }
 .row .sub { color: var(--muted); font-size: .84rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .sub .path { display: flex; min-width: 0; gap: 4px; }
+.path-lead { flex: 0 1000 auto; min-width: 1.2em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.path-sep { flex: none; }
+.path-last { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text); }
 .badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 3px; }
 .badge { font-size: .72rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
 .badge.low { background: var(--danger-soft); color: var(--danger); }
@@ -235,6 +239,8 @@ svg.qr { width: 100%; height: 100%; display: block; }
 .bulkbar { position: fixed; left: 0; right: 0; bottom: calc(62px + env(safe-area-inset-bottom)); z-index: 35; display: flex; justify-content: center; padding: 0 12px; pointer-events: none; }
 .bulkbar-in { pointer-events: auto; max-width: 736px; width: 100%; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0,0,0,.2); border-radius: 16px; padding: 8px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .bulkbar-in b { padding: 0 8px; white-space: nowrap; }
+/* Zolang de selectiebalk er staat: extra ruimte onder de lijst (hoogte van de balk, gemeten in bulkBar). */
+body:has(.bulkbar) main { padding-bottom: calc(110px + var(--bulk-h, 120px)); }
 .bulkbar-in .btn { flex: none; }
 @media (max-width: 520px) { .bulkbar-in b { flex-basis: 100%; padding: 2px 6px 4px; } .bulkbar-in .btn { flex: 1 1 auto; } }
 .badge.lent { background: #e0e7ff; color: #3730a3; }
