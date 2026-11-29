@@ -31,6 +31,10 @@ wijzigingen van anderen verschijnen meteen. Open de app op https://spullen.steno
 Tik **+** op de plek waar het ligt. Je kunt kiezen uit:
 
 - **Nieuw item** of **Nieuwe container**: zelf invullen.
+- **Doosnummers**: bij een nieuwe container zie je onder de naam welke doosnummers al in gebruik zijn en welke nog
+  vrij zijn (gaten in de reeks). Tik op een nummer, bijvoorbeeld *Doos 104* of *Doos 115 (volgende)*, en de naam wordt
+  ingevuld. Typ je zelf een nummer dat al bestaat, dan zie je een rode waarschuwing. Dozen die "Doos 101", "Box 101"
+  of gewoon "101" heten tellen mee. Ook bij *Foto van een open doos* zie je de vrije nummers.
 - **Foto maken, AI vult in**: maak een foto, de AI stelt naam, omschrijving, tags en aantal voor. Controleer en sla op.
 - **Foto van een open doos of la (AI)**: één foto, en de AI maakt een lijst van alles wat erin zit. Vink af wat niet
   klopt en sla alles in één keer op.
@@ -59,7 +63,9 @@ via *Alle tags…*. Standaard zie je alleen items met **alle** gekozen tags (bij
 ## Scannen, NFC en labels
 
 - **Scannen** werkt met barcodes van producten en met de QR-labels van de app. Een QR-label opent meteen die plek.
-- **QR-labels printen**: *Meer → Labels printen* (of vanuit een container), in drie formaten.
+- **QR-labels printen**: *Meer → Labels printen* (of vanuit een container), in drie formaten. Een doos met een
+  nummer (*Doos 104*) krijgt een label met het nummer groot, leesbaar van afstand, en de QR klein in de hoek. Tip:
+  plak er een NFC-tag achter en koppel die aan de doos. Dan werken tikken én scannen.
 - **NFC-tags** (Chrome op Android): koppel een tag aan een item of doos. Tag aantikken opent het, ook als de app dicht is.
 
 ## Boodschappen, uitlenen en houdbaarheid

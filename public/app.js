@@ -236,7 +236,7 @@ function thingRow(t, { showPath } = {}) {
   const thumb = h('div', { class: 'thumb' }, t.cover_image_id ? h('img', { src: `/api/images/${t.cover_image_id}?thumb=1`, loading: 'lazy', alt: '' }) : icon(t.is_container ? 'folder' : 'box'));
   let sub = '';
   if (showPath && t.path.length) sub = t.path.map((p) => p.name).join(' › ');
-  else if (t.is_container) sub = t.child_count === 1 ? '1 item' : `${t.child_count} items`;
+  else if (t.is_container) { const n = t.item_total ?? t.child_count; sub = n === 1 ? '1 item' : `${num(n)} items`; }
   else if (t.description) sub = t.description;
   const row = h('div', { class: 'row' + (t.is_container ? ' container' : '') + (sel.on && sel.ids.has(t.id) ? ' picked' : ''), role: 'link', tabindex: '0', onclick: go, onkeydown: (e) => { if (e.key === 'Enter') go(); } },
     sel.on && h('span', { class: 'pickbox' }, icon('check')),
@@ -368,8 +368,8 @@ function swipeRow(t, row, out) {
     } catch (ex) { toast(ex.message, true); }
   }
   async function remove() {
-    const kids = t.child_count;
-    if (t.is_container && kids && !await confirmDialog(`"${t.name}" verwijderen?`, `Alles wat erin zit gaat mee (${kids} item${kids === 1 ? '' : 's'} direct erin, plus alles daaronder). Je kunt het 30 dagen terugzetten vanuit de prullenbak.`)) return;
+    const kids = t.child_count, total = t.item_total ?? kids;
+    if (t.is_container && kids && !await confirmDialog(`"${t.name}" verwijderen?`, `Alles wat erin zit gaat mee (${num(total)} item${total === 1 ? '' : 's'} direct erin, plus alles daaronder). Je kunt het 30 dagen terugzetten vanuit de prullenbak.`)) return;
     try {
       const r = await api('DELETE', `/api/things/${t.id}`);
       wrap.classList.add('gone');
@@ -687,6 +687,28 @@ async function pickLocation(excludeId, currentId, onlyContainers) {
   });
 }
 
+// Doosnummers: vrije nummers als tikbare chips, plus waarschuwing als het getypte nummer al bestaat.
+const BOX_RE = /^\s*(?:(?:doos|box)\s*#?\s*(\d{1,5})(?!\d)|#?\s*(\d{1,5})\s*$)/i;
+const boxNum = (name) => { const m = String(name || '').match(BOX_RE); return m ? Number(m[1] || m[2]) : null; };
+const rangeText = ([a, b]) => (a === b ? `${a}` : b === a + 1 ? `${a}, ${b}` : `${a}–${b}`);
+function boxNumsView(nums, name, pick) {
+  if (!nums) return null;
+  const typed = boxNum(name);
+  const taken = typed && nums.boxes[Number(typed)];
+  const free = [];
+  for (const [a, b] of nums.free) for (let n = a; n <= b && free.length < 8; n++) free.push(n);
+  const nFree = nums.free.reduce((s, [a, b]) => s + b - a + 1, 0);
+  const chip = (n, lbl) => h('button', { type: 'button', class: 'chip sm' + (Number(typed) === n ? ' on' : ''), onclick: () => pick(n) }, lbl || `Doos ${n}`);
+  return [
+    taken && h('div', { class: 'box-taken', role: 'status' }, `Doos ${Number(typed)} bestaat al${taken.length > 1 ? ` (${taken.length}×)` : ''}. Kies een vrij nummer:`),
+    h('div', { class: 'meta' }, nums.used.length
+      ? `Doosnummers in gebruik: ${nums.used[0]}–${nums.used[nums.used.length - 1]} (${nums.used.length} nummers). ` + (nFree ? `Vrij: ${nums.free.map(rangeText).join(', ')}.` : 'Geen gaten in de reeks.')
+      : 'Nog geen genummerde dozen.'),
+    h('div', { class: 'chips' }, chip(nums.next, `Doos ${nums.next} (volgende)`), ...free.map((n) => chip(n))),
+    nums.doubles.length ? h('div', { class: 'meta' }, `Let op, dubbel in gebruik: ${nums.doubles.map((n) => `Doos ${n}`).join(', ')}.`) : null,
+  ];
+}
+
 // ============ item bekijken/bewerken ============
 async function viewThing(id, q, token) {
   let t = null;
@@ -710,7 +732,7 @@ async function viewThing(id, q, token) {
 
   const nameI = inp('name', { required: true, maxlength: 200, placeholder: f.is_container ? 'bijv. Zolder, Kast 2, Doos kabels' : 'bijv. USB-C kabel' });
   const typeSeg = isNew && h('div', { class: 'field' }, h('label', {}, 'Soort'), h('div', { class: 'seg' },
-    ['Item', 'Container'].map((lbl, i) => h('button', { type: 'button', class: (i === 1) === f.is_container ? 'on' : '', onclick: (e) => { f.is_container = i === 1; [...e.target.parentElement.children].forEach((b, j) => b.classList.toggle('on', j === i)); itemOnly.forEach((el) => { el.style.display = f.is_container ? 'none' : ''; }); } }, lbl))));
+    ['Item', 'Container'].map((lbl, i) => h('button', { type: 'button', class: (i === 1) === f.is_container ? 'on' : '', onclick: (e) => { f.is_container = i === 1; [...e.target.parentElement.children].forEach((b, j) => b.classList.toggle('on', j === i)); itemOnly.forEach((el) => { el.style.display = f.is_container ? 'none' : ''; }); drawBoxHint(); } }, lbl))));
 
   const locBtn = h('button', { class: 'btn', type: 'button', style: 'justify-content:flex-start;font-weight:500', onclick: async () => {
     const r = await pickLocation(id, f.parent_id);
@@ -747,6 +769,17 @@ async function viewThing(id, q, token) {
   };
   const drawLoc = () => locBtn.replaceChildren(icon('move'), f.path.length ? f.path.map((p) => p.name).join(' › ') : 'Hoofdniveau');
   drawLoc();
+
+  // Nieuwe container: welke doosnummers zijn nog vrij? Tik op een nummer om de naam "Doos N" in te vullen.
+  const boxHint = h('div', { class: 'box-nums' });
+  let boxNums = null;
+  const drawBoxHint = async () => {
+    if (!isNew || !f.is_container) { boxHint.replaceChildren(); return; }
+    if (!boxNums) { try { boxNums = await api('GET', '/api/boxes/numbers'); } catch { return; } }
+    if (!f.is_container) return;
+    boxHint.replaceChildren(...flat(boxNumsView(boxNums, f.name, (n) => { f.name = `Doos ${n}`; nameI.value = f.name; dirty = true; drawBoxHint(); })));
+  };
+  nameI.addEventListener('input', () => { if (boxNums) drawBoxHint(); });
 
   const scanInto = h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Scan', onclick: async () => { const c = await scanDialog(); if (c) { f.barcode = c; barcodeI.value = c; dirty = true; } } }, icon('scan'));
   const barcodeI = inp('barcode', { maxlength: 100, inputmode: 'text', placeholder: 'EAN / QR / eigen code' });
@@ -933,7 +966,7 @@ async function viewThing(id, q, token) {
 
   const form = h('form', { class: 'card', onsubmit: save },
     typeSeg,
-    h('div', { class: 'field' }, h('label', {}, 'Naam'), nameI, legoHint),
+    h('div', { class: 'field' }, h('label', {}, 'Naam'), nameI, legoHint, boxHint),
     h('div', { class: 'field' }, h('label', {}, 'Omschrijving'), descI),
     h('div', { class: 'field' }, h('span', { class: 'label' }, 'Locatie'), locBtn),
     h('div', { class: 'grid2' }, qtyF, minF),
@@ -949,8 +982,8 @@ async function viewThing(id, q, token) {
     err,
     h('div', { class: 'actions' }, saveBtn,
       !isNew && h('button', { class: 'btn danger', type: 'button', onclick: async () => {
-        const kids = t.child_count;
-        if (!await confirmDialog(`"${t.name}" verwijderen?`, kids ? `Alles wat erin zit gaat mee (${kids} item${kids === 1 ? '' : 's'} direct erin, plus alles daaronder). Je kunt het 30 dagen terugzetten vanuit de prullenbak.` : 'Je kunt het 30 dagen terugzetten vanuit de prullenbak (Meer → Prullenbak).')) return;
+        const kids = t.child_count, total = t.item_total ?? kids;
+        if (!await confirmDialog(`"${t.name}" verwijderen?`, kids ? `Alles wat erin zit gaat mee (${num(total)} item${total === 1 ? '' : 's'} direct erin, plus alles daaronder). Je kunt het 30 dagen terugzetten vanuit de prullenbak.` : 'Je kunt het 30 dagen terugzetten vanuit de prullenbak (Meer → Prullenbak).')) return;
         try {
           const r = await api('DELETE', `/api/things/${id}`);
           toast(`"${t.name}" naar de prullenbak`, false, { label: 'Ongedaan maken', fn: async () => { try { const x = await api('POST', `/api/trash/${r.trash_id}/restore`); toast('Teruggezet'); location.hash = x.thing.is_container ? `#/c/${x.thing.id}` : `#/t/${x.thing.id}`; } catch (ex) { toast(ex.message, true); } } });
@@ -968,6 +1001,7 @@ async function viewThing(id, q, token) {
   if (isNew) nameI.focus();
   if (isNew && f.barcode && !f.name) lookup(false);
   drawLego();
+  drawBoxHint();
   if (isNew && q.ai && S.aiFile) { pending.push(S.aiFile); S.aiFile = null; drawPhotos(); recognize(); }
 
   // live: iemand anders wijzigde dit item
@@ -1065,7 +1099,10 @@ async function contentsDialog(file, parentId) {
       let mode = 'new';
       const nameI = h('input', { value: r.container.name, maxlength: 200, 'aria-label': 'Naam van de container' });
       const descI = h('input', { value: r.container.description, maxlength: 2000, placeholder: 'optioneel', 'aria-label': 'Omschrijving' });
-      const newBox = h('div', {}, h('div', { class: 'field' }, h('label', {}, 'Naam van de doos / la'), nameI), h('div', { class: 'field' }, h('label', {}, 'Omschrijving'), descI),
+      const numBox = h('div', { class: 'box-nums' });
+      const drawNums = (nums) => numBox.replaceChildren(...flat(boxNumsView(nums, nameI.value, (n) => { nameI.value = `Doos ${n}`; drawNums(nums); })));
+      api('GET', '/api/boxes/numbers').then((nums) => { drawNums(nums); nameI.addEventListener('input', () => drawNums(nums)); }).catch(() => {});
+      const newBox = h('div', {}, h('div', { class: 'field' }, h('label', {}, 'Naam van de doos / la'), nameI, numBox), h('div', { class: 'field' }, h('label', {}, 'Omschrijving'), descI),
         h('p', { class: 'meta', style: 'margin:0' }, `Komt in: ${parentName || 'Hoofdniveau'}`));
       const modeSeg = parentName && h('div', { class: 'seg' }, ...[['new', 'Nieuwe container'], ['here', `Direct in ${parentName}`]].map(([k, lbl], i) =>
         h('button', { type: 'button', class: i === 0 ? 'on' : '', onclick: (e) => { mode = k; [...e.target.parentElement.children].forEach((b) => b.classList.toggle('on', b === e.target)); newBox.style.display = k === 'new' ? '' : 'none'; } }, lbl)));
@@ -1359,6 +1396,20 @@ function nfcLinkDialog(t) {
   });
 }
 
+// Label: QR met naam ernaast. Een doos met een nummer ("Doos 104") krijgt een groot nummer dat je op afstand
+// leest, met de QR klein in de hoek (eventueel met een NFC-tag erachter).
+function label(n) {
+  const num = n.is_container ? boxNum(n.name) : null;
+  if (num == null) return h('div', { class: 'lbl' }, qrSvg(thingUrl(n), { ecc: 'Q' }),
+    h('div', { class: 'lbl-txt' }, h('b', {}, n.name), n.where && h('small', {}, n.where), h('small', { class: 'lbl-id' }, `#${n.id}`)));
+  const extra = n.name.replace(BOX_RE, '').trim(); // "Doos 12 kabels" → "kabels"
+  return h('div', { class: 'lbl box' },
+    h('div', { class: 'lbl-num' }, String(num)),
+    h('div', { class: 'lbl-foot' },
+      h('div', { class: 'lbl-txt' }, h('b', {}, extra ? `Doos · ${extra}` : 'Doos'), n.where && h('small', {}, n.where)),
+      qrSvg(thingUrl(n), { ecc: 'Q' })));
+}
+
 async function viewLabels(id, q, token) {
   const opts = { items: q.items === '1', size: q.size || 'm', only: q.only === '1' };
   const load = async () => {
@@ -1386,8 +1437,7 @@ async function viewLabels(id, q, token) {
           [['s', 'Klein'], ['m', 'Middel'], ['l', 'Groot']].map(([k, l]) => h('button', { class: 'chip' + (opts.size === k ? ' on' : ''), onclick: () => setQ('size', k) }, l)),
           !opts.only && h('button', { class: 'chip' + (opts.items ? ' on' : ''), onclick: () => setQ('items', opts.items ? '' : '1') }, 'Ook items'),
           h('button', { class: 'chip on', onclick: () => window.print() }, icon('print'), 'Printen'))),
-      list.length ? h('div', { class: `labels size-${opts.size}` }, list.map((n) => h('div', { class: 'lbl' }, qrSvg(thingUrl(n), { ecc: 'Q' }),
-        h('div', { class: 'lbl-txt' }, h('b', {}, n.name), n.where && h('small', {}, n.where), h('small', { class: 'lbl-id' }, `#${n.id}`)))))
+      list.length ? h('div', { class: `labels size-${opts.size}` }, list.map((n) => label(n)))
         : h('div', { class: 'empty' }, 'Geen containers om een label voor te maken.'));
   };
   refresh = null;

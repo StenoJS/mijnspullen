@@ -160,8 +160,11 @@ function decorate(rows) {
   for (const r of db.prepare(`SELECT id, thing_id FROM images WHERE thing_id IN (${ph}) ORDER BY position, id`).all(...ids)) {
     (imgs.get(r.thing_id) || imgs.set(r.thing_id, []).get(r.thing_id)).push(r.id);
   }
-  for (const r of db.prepare(`SELECT parent_id, COUNT(*) c FROM things WHERE parent_id IN (${ph}) GROUP BY parent_id`).all(...ids)) {
+  // child_count = aantal regels direct erin; item_total = opgeteld aantal (2x Up! telt als 2, een doos erin als 1).
+  const totals = new Map();
+  for (const r of db.prepare(`SELECT parent_id, COUNT(*) c, SUM(CASE WHEN is_container THEN 1 ELSE quantity END) q FROM things WHERE parent_id IN (${ph}) GROUP BY parent_id`).all(...ids)) {
     kids.set(r.parent_id, r.c);
+    totals.set(r.parent_id, Math.round((r.q || 0) * 100) / 100);
   }
   return rows.map((r) => ({
     ...r,
@@ -171,6 +174,7 @@ function decorate(rows) {
     image_ids: imgs.get(r.id) || [],
     cover_image_id: (imgs.get(r.id) || [])[0] || null,
     child_count: kids.get(r.id) || 0,
+    item_total: totals.get(r.id) || 0,
   }));
 }
 
@@ -540,6 +544,7 @@ route('PATCH', '/api/users/:id', ADMIN, async ({ req, params, user }) => {
 // spullen
 route('GET', '/api/things', USER, ({ query }) => ({ things: listThings(query) }));
 route('GET', '/api/tree', USER, () => ({ nodes: db.prepare('SELECT id, parent_id, name, is_container FROM things ORDER BY name COLLATE NOCASE').all().map((r) => ({ ...r, is_container: !!r.is_container })) }));
+route('GET', '/api/boxes/numbers', USER, () => boxes.boxNumbers(db.prepare('SELECT id, name, is_container FROM things WHERE is_container = 1').all()));
 route('GET', '/api/things/:id', USER, ({ params }) => ({ thing: getThing(Number(params.id)) }));
 route('POST', '/api/things', USER, async ({ req, user }) => {
   const id = createThing(user, await readJson(req));

@@ -2,6 +2,19 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.1.0 — vrije doosnummers (2026-11-29)
+
+- **Welke doosnummers zijn nog vrij?** Maak je een nieuwe container (of een doos via *Foto van een open doos*), dan
+  zie je onder de naam welke nummers in gebruik zijn en welke gaten er in de reeks zitten, bijvoorbeeld *Vrij: 104,
+  107, 111–113*. Tik op een nummer om *Doos 104* in te vullen, of op *Doos 115 (volgende)*. Typ je een nummer dat al
+  bestaat, dan krijg je een waarschuwing, en nummers die twee keer gebruikt worden staan eronder. Een doos in de
+  prullenbak telt niet mee.
+- **Doos-labels met groot nummer.** Een label voor een doos met een nummer (*Doos 104*) toont nu het nummer groot,
+  zodat je het van een afstand leest, met de QR-code klein in de hoek. Andere labels blijven zoals ze waren. Wil je
+  ook NFC, plak dan een NFC-tag achter het label en koppel hem aan de doos.
+- **Bugfix: aantal items in een doos.** Een doos telde de verschillende items, niet hoeveel het er samen zijn. Doos 222
+  met 2x *Up!* toonde 12 items, nu 13. Een container in de doos telt als 1.
+
 ## 1.0.0 — eerste release (2026-11-29)
 
 Na een week testen met de echte spullen is dit de eerste echte release. Alles uit 0.10.0 en 0.10.1 zit erin.
