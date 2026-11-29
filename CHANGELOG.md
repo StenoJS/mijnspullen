@@ -2,6 +2,16 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.0.0 — eerste release (2026-11-29)
+
+Na een week testen met de echte spullen is dit de eerste echte release. Alles uit 0.10.0 en 0.10.1 zit erin.
+
+- **Zoeken op meerdere tags.** Onder *Zoeken* kies je nu meer dan één tag: tik een tagchip aan en daarna een tweede
+  (*+ Zolder*), of vink er meerdere aan via *Alle tags…*. Standaard zie je de items die **alle** gekozen tags hebben,
+  bijvoorbeeld *Kerst* én *Zolder*. Tik op *Alle tags samen* om te wisselen naar *Eén van deze tags* (alles met Kerst
+  óf Zolder). Een subtag telt mee voor zijn hoofdtag, en elke gekozen tag haal je weg met ×. De link
+  `#/search?tag=3,5` werkt ook, dus een zoekopdracht kun je als bladwijzer bewaren.
+
 ## 0.10.1 — kleine wensen uit de testweek (2026-11-23)
 
 - **Terug = weer op dezelfde plek.** Ga je terug naar de vorige pagina (Android-terugknop, browser-terug of de

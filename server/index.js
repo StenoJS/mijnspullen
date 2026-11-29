@@ -193,10 +193,18 @@ function listThings(q) {
   }
   if (q.barcode) { where.push('t.barcode = ?'); args.push(String(q.barcode)); }
   if (q.nfc) { where.push('t.nfc_id = ?'); args.push(String(q.nfc).toLowerCase()); }
+  // tag=3 of tag=3,5: standaard moet een item ALLE gekozen tags hebben (een subtag telt mee voor zijn hoofdtag);
+  // met tagmode=any is één van de tags genoeg.
   if (q.tag) {
-    const ids = tagDescendants(Number(q.tag));
-    where.push(`EXISTS (SELECT 1 FROM thing_tags tt WHERE tt.thing_id = t.id AND tt.tag_id IN (${ids.map(() => '?').join(',')}))`);
-    args.push(...ids);
+    const groups = [...new Set(String(q.tag).split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 20)
+      .map((id) => tagDescendants(id));
+    const exists = (ids) => `EXISTS (SELECT 1 FROM thing_tags tt WHERE tt.thing_id = t.id AND tt.tag_id IN (${ids.map(() => '?').join(',')}))`;
+    if (groups.length && q.tagmode === 'any') {
+      const ids = [...new Set(groups.flat())];
+      where.push(exists(ids)); args.push(...ids);
+    } else {
+      for (const ids of groups) { where.push(exists(ids)); args.push(...ids); }
+    }
   }
   if (q.low === '1') where.push('t.is_container = 0 AND t.min_quantity IS NOT NULL AND t.quantity <= t.min_quantity');
   if (q.expiring) {

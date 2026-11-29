@@ -52,6 +52,10 @@ Tags zijn labels zoals *Kerst*, *Lego* of *Keuken*. Een tag kan subtags hebben (
 Het zoekveld op het startscherm zoekt al tijdens het typen in naam, omschrijving, notities, barcode en tagnamen.
 **Zoeken** heeft daarnaast filters: bijna op, verloopt binnenkort, favoriet, uitgeleend en per tag.
 
+Je kunt op **meerdere tags tegelijk** filteren: tik een tag aan en daarna nog een (*+ naam*), of vink er meerdere aan
+via *Alle tags…*. Standaard zie je alleen items met **alle** gekozen tags (bijvoorbeeld *Kerst* én *Zolder*). Tik op
+*Alle tags samen* om te wisselen naar *Eén van deze tags*. Een gekozen tag haal je weg met ×.
+
 ## Scannen, NFC en labels
 
 - **Scannen** werkt met barcodes van producten en met de QR-labels van de app. Een QR-label opent meteen die plek.
