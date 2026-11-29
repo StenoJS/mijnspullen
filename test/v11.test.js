@@ -25,7 +25,7 @@ test('vrije nummers, volgende en dubbelen', () => {
   assert.strictEqual(r.next, 108);
   assert.deepStrictEqual(r.doubles, [102]);
   assert.strictEqual(r.boxes[102].length, 2);
-  assert.deepStrictEqual(boxNumbers([]), { used: [], free: [], next: 1, doubles: [], boxes: {} });
+  assert.deepStrictEqual(boxNumbers([]), { used: [], free: [], next: 1, doubles: [], boxes: {}, empty: [] });
 });
 
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-v11-'));
