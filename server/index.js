@@ -540,6 +540,7 @@ route('PATCH', '/api/users/:id', ADMIN, async ({ req, params, user }) => {
 // spullen
 route('GET', '/api/things', USER, ({ query }) => ({ things: listThings(query) }));
 route('GET', '/api/tree', USER, () => ({ nodes: db.prepare('SELECT id, parent_id, name, is_container FROM things ORDER BY name COLLATE NOCASE').all().map((r) => ({ ...r, is_container: !!r.is_container })) }));
+route('GET', '/api/boxes/numbers', USER, () => boxes.boxNumbers(db.prepare('SELECT id, name, is_container FROM things WHERE is_container = 1').all()));
 route('GET', '/api/things/:id', USER, ({ params }) => ({ thing: getThing(Number(params.id)) }));
 route('POST', '/api/things', USER, async ({ req, user }) => {
   const id = createThing(user, await readJson(req));

@@ -31,6 +31,10 @@ wijzigingen van anderen verschijnen meteen. Open de app op https://spullen.steno
 Tik **+** op de plek waar het ligt. Je kunt kiezen uit:
 
 - **Nieuw item** of **Nieuwe container**: zelf invullen.
+- **Doosnummers**: bij een nieuwe container zie je onder de naam welke doosnummers al in gebruik zijn en welke nog
+  vrij zijn (gaten in de reeks). Tik op een nummer, bijvoorbeeld *Doos 104* of *Doos 115 (volgende)*, en de naam wordt
+  ingevuld. Typ je zelf een nummer dat al bestaat, dan zie je een rode waarschuwing. Dozen die "Doos 101", "Box 101"
+  of gewoon "101" heten tellen mee. Ook bij *Foto van een open doos* zie je de vrije nummers.
 - **Foto maken, AI vult in**: maak een foto, de AI stelt naam, omschrijving, tags en aantal voor. Controleer en sla op.
 - **Foto van een open doos of la (AI)**: één foto, en de AI maakt een lijst van alles wat erin zit. Vink af wat niet
   klopt en sla alles in één keer op.

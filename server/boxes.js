@@ -137,4 +137,27 @@ async function plan(rows, { db, pathOf, allNames, lookupSet }) {
   return { boxes: result, default_parent: parentId ? { id: parentId, path: where(parentId) } : null };
 }
 
-module.exports = { readSheet, toBoxRows, cellToItems, plan };
+// Doosnummers: containers die "Doos 101", "Box 7" of gewoon "12" heten. Geeft de nummers in gebruik, de vrije
+// gaten in de reeks (tussen het laagste en hoogste nummer), het eerstvolgende nummer en nummers die dubbel voorkomen.
+const BOX_NUM = /^\s*(?:(?:doos|box)\s*#?\s*(\d{1,5})(?!\d)|#?\s*(\d{1,5})\s*$)/i;
+function boxNumber(name) {
+  const m = String(name || '').match(BOX_NUM);
+  return m ? Number(m[1] || m[2]) : null;
+}
+function boxNumbers(things) {
+  const byNum = new Map();
+  for (const t of things) {
+    if (!t.is_container) continue;
+    const n = boxNumber(t.name);
+    if (n == null || n < 1) continue;
+    (byNum.get(n) || byNum.set(n, []).get(n)).push({ id: t.id, name: t.name });
+  }
+  const used = [...byNum.keys()].sort((a, b) => a - b);
+  if (!used.length) return { used: [], free: [], next: 1, doubles: [], boxes: {} };
+  const free = []; // reeksen [van, tot]
+  for (let i = 1; i < used.length; i++) if (used[i] - used[i - 1] > 1) free.push([used[i - 1] + 1, used[i] - 1]);
+  const doubles = used.filter((n) => byNum.get(n).length > 1);
+  return { used, free, next: used[used.length - 1] + 1, doubles, boxes: Object.fromEntries(byNum) };
+}
+
+module.exports = { readSheet, toBoxRows, cellToItems, plan, boxNumber, boxNumbers };

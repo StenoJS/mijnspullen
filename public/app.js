@@ -687,6 +687,26 @@ async function pickLocation(excludeId, currentId, onlyContainers) {
   });
 }
 
+// Doosnummers: vrije nummers als tikbare chips, plus waarschuwing als het getypte nummer al bestaat.
+const rangeText = ([a, b]) => (a === b ? `${a}` : b === a + 1 ? `${a}, ${b}` : `${a}–${b}`);
+function boxNumsView(nums, name, pick) {
+  if (!nums) return null;
+  const typed = (String(name || '').match(/^\s*(?:(?:doos|box)\s*#?\s*(\d{1,5})(?!\d)|#?\s*(\d{1,5})\s*$)/i) || []).slice(1).find(Boolean);
+  const taken = typed && nums.boxes[Number(typed)];
+  const free = [];
+  for (const [a, b] of nums.free) for (let n = a; n <= b && free.length < 8; n++) free.push(n);
+  const nFree = nums.free.reduce((s, [a, b]) => s + b - a + 1, 0);
+  const chip = (n, lbl) => h('button', { type: 'button', class: 'chip sm' + (Number(typed) === n ? ' on' : ''), onclick: () => pick(n) }, lbl || `Doos ${n}`);
+  return [
+    taken && h('div', { class: 'box-taken', role: 'status' }, `Doos ${Number(typed)} bestaat al${taken.length > 1 ? ` (${taken.length}×)` : ''}. Kies een vrij nummer:`),
+    h('div', { class: 'meta' }, nums.used.length
+      ? `Doosnummers in gebruik: ${nums.used[0]}–${nums.used[nums.used.length - 1]} (${nums.used.length} nummers). ` + (nFree ? `Vrij: ${nums.free.map(rangeText).join(', ')}.` : 'Geen gaten in de reeks.')
+      : 'Nog geen genummerde dozen.'),
+    h('div', { class: 'chips' }, chip(nums.next, `Doos ${nums.next} (volgende)`), ...free.map((n) => chip(n))),
+    nums.doubles.length ? h('div', { class: 'meta' }, `Let op, dubbel in gebruik: ${nums.doubles.map((n) => `Doos ${n}`).join(', ')}.`) : null,
+  ];
+}
+
 // ============ item bekijken/bewerken ============
 async function viewThing(id, q, token) {
   let t = null;
@@ -710,7 +730,7 @@ async function viewThing(id, q, token) {
 
   const nameI = inp('name', { required: true, maxlength: 200, placeholder: f.is_container ? 'bijv. Zolder, Kast 2, Doos kabels' : 'bijv. USB-C kabel' });
   const typeSeg = isNew && h('div', { class: 'field' }, h('label', {}, 'Soort'), h('div', { class: 'seg' },
-    ['Item', 'Container'].map((lbl, i) => h('button', { type: 'button', class: (i === 1) === f.is_container ? 'on' : '', onclick: (e) => { f.is_container = i === 1; [...e.target.parentElement.children].forEach((b, j) => b.classList.toggle('on', j === i)); itemOnly.forEach((el) => { el.style.display = f.is_container ? 'none' : ''; }); } }, lbl))));
+    ['Item', 'Container'].map((lbl, i) => h('button', { type: 'button', class: (i === 1) === f.is_container ? 'on' : '', onclick: (e) => { f.is_container = i === 1; [...e.target.parentElement.children].forEach((b, j) => b.classList.toggle('on', j === i)); itemOnly.forEach((el) => { el.style.display = f.is_container ? 'none' : ''; }); drawBoxHint(); } }, lbl))));
 
   const locBtn = h('button', { class: 'btn', type: 'button', style: 'justify-content:flex-start;font-weight:500', onclick: async () => {
     const r = await pickLocation(id, f.parent_id);
@@ -747,6 +767,17 @@ async function viewThing(id, q, token) {
   };
   const drawLoc = () => locBtn.replaceChildren(icon('move'), f.path.length ? f.path.map((p) => p.name).join(' › ') : 'Hoofdniveau');
   drawLoc();
+
+  // Nieuwe container: welke doosnummers zijn nog vrij? Tik op een nummer om de naam "Doos N" in te vullen.
+  const boxHint = h('div', { class: 'box-nums' });
+  let boxNums = null;
+  const drawBoxHint = async () => {
+    if (!isNew || !f.is_container) { boxHint.replaceChildren(); return; }
+    if (!boxNums) { try { boxNums = await api('GET', '/api/boxes/numbers'); } catch { return; } }
+    if (!f.is_container) return;
+    boxHint.replaceChildren(...flat(boxNumsView(boxNums, f.name, (n) => { f.name = `Doos ${n}`; nameI.value = f.name; dirty = true; drawBoxHint(); })));
+  };
+  nameI.addEventListener('input', () => { if (boxNums) drawBoxHint(); });
 
   const scanInto = h('button', { class: 'btn icon', type: 'button', 'aria-label': 'Scan', onclick: async () => { const c = await scanDialog(); if (c) { f.barcode = c; barcodeI.value = c; dirty = true; } } }, icon('scan'));
   const barcodeI = inp('barcode', { maxlength: 100, inputmode: 'text', placeholder: 'EAN / QR / eigen code' });
@@ -933,7 +964,7 @@ async function viewThing(id, q, token) {
 
   const form = h('form', { class: 'card', onsubmit: save },
     typeSeg,
-    h('div', { class: 'field' }, h('label', {}, 'Naam'), nameI, legoHint),
+    h('div', { class: 'field' }, h('label', {}, 'Naam'), nameI, legoHint, boxHint),
     h('div', { class: 'field' }, h('label', {}, 'Omschrijving'), descI),
     h('div', { class: 'field' }, h('span', { class: 'label' }, 'Locatie'), locBtn),
     h('div', { class: 'grid2' }, qtyF, minF),
@@ -968,6 +999,7 @@ async function viewThing(id, q, token) {
   if (isNew) nameI.focus();
   if (isNew && f.barcode && !f.name) lookup(false);
   drawLego();
+  drawBoxHint();
   if (isNew && q.ai && S.aiFile) { pending.push(S.aiFile); S.aiFile = null; drawPhotos(); recognize(); }
 
   // live: iemand anders wijzigde dit item
@@ -1065,7 +1097,10 @@ async function contentsDialog(file, parentId) {
       let mode = 'new';
       const nameI = h('input', { value: r.container.name, maxlength: 200, 'aria-label': 'Naam van de container' });
       const descI = h('input', { value: r.container.description, maxlength: 2000, placeholder: 'optioneel', 'aria-label': 'Omschrijving' });
-      const newBox = h('div', {}, h('div', { class: 'field' }, h('label', {}, 'Naam van de doos / la'), nameI), h('div', { class: 'field' }, h('label', {}, 'Omschrijving'), descI),
+      const numBox = h('div', { class: 'box-nums' });
+      const drawNums = (nums) => numBox.replaceChildren(...flat(boxNumsView(nums, nameI.value, (n) => { nameI.value = `Doos ${n}`; drawNums(nums); })));
+      api('GET', '/api/boxes/numbers').then((nums) => { drawNums(nums); nameI.addEventListener('input', () => drawNums(nums)); }).catch(() => {});
+      const newBox = h('div', {}, h('div', { class: 'field' }, h('label', {}, 'Naam van de doos / la'), nameI, numBox), h('div', { class: 'field' }, h('label', {}, 'Omschrijving'), descI),
         h('p', { class: 'meta', style: 'margin:0' }, `Komt in: ${parentName || 'Hoofdniveau'}`));
       const modeSeg = parentName && h('div', { class: 'seg' }, ...[['new', 'Nieuwe container'], ['here', `Direct in ${parentName}`]].map(([k, lbl], i) =>
         h('button', { type: 'button', class: i === 0 ? 'on' : '', onclick: (e) => { mode = k; [...e.target.parentElement.children].forEach((b) => b.classList.toggle('on', b === e.target)); newBox.style.display = k === 'new' ? '' : 'none'; } }, lbl)));
