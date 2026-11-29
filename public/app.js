@@ -860,7 +860,7 @@ async function viewThing(id, q, token) {
       drawTags();
       if (set.image_url && !images.length && !pending.length) {
         if (isNew) pendingImageUrl = set.image_url;
-        else { try { images.push((await api('POST', `/api/things/${id}/images/import`, { url: set.image_url })).image); } catch { /* geen foto */ } }
+        else { try { const im = (await api('POST', `/api/things/${id}/images/import`, { url: set.image_url })).image; ownChange(im.thing_version); images.push(im); } catch { /* geen foto */ } }
         drawPhotos();
       }
       dirty = true; drawLego();
@@ -901,7 +901,7 @@ async function viewThing(id, q, token) {
       dirty = true;
       if (p.image_url && !images.length && !pending.length) {
         if (isNew) pendingImageUrl = p.image_url;
-        else { try { images.push((await api('POST', `/api/things/${id}/images/import`, { url: p.image_url })).image); drawPhotos(); } catch { /* geen foto, geen probleem */ } }
+        else { try { const im = (await api('POST', `/api/things/${id}/images/import`, { url: p.image_url })).image; ownChange(im.thing_version); images.push(im); drawPhotos(); } catch { /* geen foto, geen probleem */ } }
       }
       toast(`Gevonden: ${p.name}${p.image_url && (isNew ? pendingImageUrl : true) ? ' (met productfoto)' : ''}`);
       drawPhotos();
@@ -919,6 +919,10 @@ async function viewThing(id, q, token) {
   // vaak op zit, anders de meest gebruikte) en één knop naar de doorzoekbare kiezer.
   const tagBox = h('div', { class: 'tagfield' });
   let suggestPool = [];
+  // Directe acties (tags, foto's erbij of eraf) verhogen de versie op de server. Was het alleen onze eigen
+  // wijziging (precies één hoger), dan nemen we die versie over zodat "Opslaan" geen onterecht conflict geeft.
+  // Heeft iemand anders tussendoor iets gewijzigd, dan klopt de sprong niet en merkt "Opslaan" dat gewoon op.
+  const ownChange = (v) => { if (Number.isInteger(v) && v === t.version + 1) t.version = v; };
   // Bestaand item: een tag erbij of eraf slaat meteen op (los van de rest van het formulier).
   const setTags = async (ids) => {
     const prev = f.tag_ids;
@@ -926,8 +930,7 @@ async function viewThing(id, q, token) {
     if (isNew) { dirty = true; return; }
     try {
       const r = await api('PATCH', `/api/things/${id}`, { tag_ids: ids });
-      // Alleen onze eigen wijziging? Dan blijft een latere "Opslaan" zonder conflict; anders merkt die het conflict gewoon op.
-      if (r.thing.version === t.version + 1) t.version = r.thing.version;
+      ownChange(r.thing.version);
       t.tag_ids = r.thing.tag_ids;
       toast('Tags opgeslagen');
     } catch (ex) { f.tag_ids = prev; drawTags(); toast(ex.message, true); }
@@ -961,7 +964,7 @@ async function viewThing(id, q, token) {
     for (const file of e.target.files) {
       try {
         if (isNew) pending.push(file);
-        else images.push(await uploadPhoto(id, file));
+        else { const im = await uploadPhoto(id, file); ownChange(im.thing_version); images.push(im); }
       } catch (ex) { toast(ex.message, true); }
     }
     e.target.value = ''; drawPhotos();
@@ -969,7 +972,7 @@ async function viewThing(id, q, token) {
   const drawPhotos = () => photoBox.replaceChildren(...flat(
     images.map((im) => h('div', { class: 'photo', onclick: () => window.open(`/api/images/${im.id}`, '_blank') },
       h('img', { src: `/api/images/${im.id}?thumb=1`, alt: '' }),
-      h('button', { type: 'button', 'aria-label': 'Foto verwijderen', onclick: async (e) => { e.stopPropagation(); if (!await confirmDialog('Foto verwijderen?', 'Deze foto wordt definitief verwijderd.')) return; try { await api('DELETE', `/api/images/${im.id}`); images = images.filter((x) => x.id !== im.id); drawPhotos(); } catch (ex) { toast(ex.message, true); } } }, icon('x')))),
+      h('button', { type: 'button', 'aria-label': 'Foto verwijderen', onclick: async (e) => { e.stopPropagation(); if (!await confirmDialog('Foto verwijderen?', 'Deze foto wordt definitief verwijderd.')) return; try { ownChange((await api('DELETE', `/api/images/${im.id}`)).thing_version); images = images.filter((x) => x.id !== im.id); drawPhotos(); } catch (ex) { toast(ex.message, true); } } }, icon('x')))),
     pending.map((file, i) => h('div', { class: 'photo' }, h('img', { src: URL.createObjectURL(file), alt: '' }), h('button', { type: 'button', 'aria-label': 'Verwijderen', onclick: () => { pending.splice(i, 1); drawPhotos(); } }, icon('x')))),
     pendingImageUrl && h('div', { class: 'photo pending-url' }, icon('image'), h('small', {}, 'productfoto'), h('button', { type: 'button', 'aria-label': 'Niet gebruiken', onclick: () => { pendingImageUrl = null; drawPhotos(); } }, icon('x'))),
     h('button', { type: 'button', class: 'addphoto', 'aria-label': 'Foto maken', title: 'Foto maken', onclick: () => camI.click() }, icon('camera')),

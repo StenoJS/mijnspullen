@@ -2,6 +2,13 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.4.1 — geen onterecht conflict na een foto (2026-11-29)
+
+- **Foto toevoegen en daarna Opslaan gaf "Conflict: Jeroen heeft dit item zojuist gewijzigd"**, terwijl je dat zelf was.
+  Een foto erbij of eraf slaat meteen op en verhoogde de versie op de server, maar het bewerkscherm wist dat niet. Nu geeft
+  de server de nieuwe versie terug en neemt het scherm die over (net als bij tags). Geldt ook voor de productfoto bij
+  barcode- of Lego-opzoeken. Heeft iemand anders tussendoor echt iets gewijzigd, dan krijg je de conflictmelding nog wel.
+
 ## 1.4.0 — lege dozen hergebruiken (2026-11-29)
 
 - **Lege dozen eerst.** Bij een nieuwe container (en bij *Foto van een open doos*) zie je naast de vrije nummers ook de
