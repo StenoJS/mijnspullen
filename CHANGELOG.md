@@ -2,6 +2,21 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.3.0 — staat van een item (2026-11-29)
+
+- **Staat: nieuw in doos, geopend, gebouwd of los.** Elk item kan nu een vaste staat hebben: *Nieuw in doos*,
+  *Geopend*, *Gebouwd* of *Los/incompleet* (leeg = onbekend). Een item heeft altijd hooguit één staat, dus geen
+  tegenstrijdige tags. Items die nieuw in doos zijn tonen in de lijst een groen badge **NIB**.
+- **Zoeken op staat.** Onder *Zoeken* staan vier nieuwe filters; kies er meer dan één voor alles met één van die staten.
+- **Deel verplaatsen houdt rekening met de staat.** Het deel dat je meeneemt krijgt dezelfde staat, maar je kunt die in
+  het dialoogvenster meteen aanpassen (2 sealed, 1 geopend: kies *Geopend*). Een deel met een andere staat wordt niet
+  opgeteld bij een gelijknamig item met een andere staat op de nieuwe plek.
+- **Meerdere tegelijk.** In selectiemodus zet *Staat* de staat voor alle geselecteerde items in één keer.
+- De CSV-export heeft een kolom *staat*. Bij samenvoegen van dubbelen gaat een bekende staat mee als het andere item
+  er geen had.
+- Bestaande items houden alles wat ze hadden; hun staat is leeg tot je hem invult (database-schema 6, alleen een kolom erbij).
+- Bugfix: onder *Tags* stond een losse "0" als er nog helemaal geen tags bestonden.
+
 ## 1.2.1 — pad leesbaar, selectiebalk (2026-11-29)
 
 - **De doos staat altijd in beeld.** In zoekresultaten werd het locatiepad aan het eind afgekapt (*Opslagruimte › Doos…*),

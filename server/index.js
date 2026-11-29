@@ -216,6 +216,17 @@ function listThings(q) {
     where.push("t.expires_on IS NOT NULL AND t.expires_on <= date(?, ?)"); args.push(today(), `+${days} days`);
   }
   if (q.favourite === '1') where.push('t.favourite = 1');
+  // condition=nib of condition=nib,opened; 'none' = staat onbekend.
+  if (q.condition) {
+    const want = [...new Set(String(q.condition).split(','))].filter((c) => c === 'none' || Object.hasOwn(CONDITIONS, c));
+    if (want.length) {
+      const named = want.filter((c) => c !== 'none');
+      const parts = [];
+      if (named.length) { parts.push(`t.condition IN (${named.map(() => '?').join(',')})`); args.push(...named); }
+      if (want.includes('none')) parts.push('(t.condition IS NULL AND t.is_container = 0)');
+      where.push(`(${parts.join(' OR ')})`);
+    }
+  }
   if (q.lent === '1') where.push('t.lent_to IS NOT NULL');
   if (q.shopping === '1') where.push('t.is_container = 0 AND (t.on_list = 1 OR (t.min_quantity IS NOT NULL AND t.quantity <= t.min_quantity))');
   const sorts = {
@@ -249,6 +260,13 @@ function userName(id) {
   return u ? u.display_name : null;
 }
 
+// Staat van een item. Leeg (null) = onbekend.
+const CONDITIONS = { nib: 'Nieuw in doos', opened: 'Geopend', built: 'Gebouwd', loose: 'Los/incompleet' };
+function conditionOrNull(v) {
+  if (v == null || v === '') return null;
+  if (!Object.hasOwn(CONDITIONS, v)) throw bad('Onbekende staat');
+  return v;
+}
 function validateThingInput(b, partial) {
   const out = {};
   if (!partial || 'name' in b) {
@@ -267,6 +285,7 @@ function validateThingInput(b, partial) {
   if ('price' in b) out.price = numOrNull(b.price);
   if ('expires_on' in b) out.expires_on = dateOrNull(b.expires_on);
   if ('favourite' in b) out.favourite = bool(b.favourite);
+  if ('condition' in b) out.condition = conditionOrNull(b.condition);
   if ('is_container' in b) out.is_container = bool(b.is_container);
   if ('parent_id' in b) {
     out.parent_id = b.parent_id == null || b.parent_id === '' ? null : Number(b.parent_id);
@@ -291,10 +310,10 @@ function createThing(user, b) {
   const v = validateThingInput(b, false);
   return tx(db, () => {
     const t = now();
-    const r = db.prepare(`INSERT INTO things(parent_id,is_container,name,description,notes,quantity,min_quantity,barcode,nfc_id,price,expires_on,favourite,created_by,updated_by,created_at,updated_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    const r = db.prepare(`INSERT INTO things(parent_id,is_container,name,description,notes,quantity,min_quantity,barcode,nfc_id,price,expires_on,favourite,condition,created_by,updated_by,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
       v.parent_id ?? null, v.is_container ?? 0, v.name, v.description ?? '', v.notes ?? '', v.quantity ?? 1,
-      v.min_quantity ?? null, v.barcode ?? null, v.nfc_id ?? null, v.price ?? null, v.expires_on ?? null, v.favourite ?? 0,
+      v.min_quantity ?? null, v.barcode ?? null, v.nfc_id ?? null, v.price ?? null, v.expires_on ?? null, v.favourite ?? 0, v.condition ?? null,
       user.id, user.id, t, t);
     const id = Number(r.lastInsertRowid);
     if (v.nfc_id) releaseNfc(v.nfc_id, id);
@@ -320,7 +339,7 @@ function updateThing(user, id, b) {
       if (!v.lent_to) { v.lent_at = null; v.lent_due = null; }
       else if (v.lent_to !== cur.lent_to) v.lent_at = now();
     }
-    const fields = ['parent_id', 'is_container', 'name', 'description', 'notes', 'quantity', 'min_quantity', 'barcode', 'nfc_id', 'price', 'expires_on', 'favourite', 'lent_to', 'lent_at', 'lent_due', 'on_list'];
+    const fields = ['parent_id', 'is_container', 'name', 'description', 'notes', 'quantity', 'min_quantity', 'barcode', 'nfc_id', 'price', 'expires_on', 'favourite', 'condition', 'lent_to', 'lent_at', 'lent_due', 'on_list'];
     const sets = [], args = [];
     for (const f of fields) if (f in v) { sets.push(`${f} = ?`); args.push(v[f]); }
     sets.push('version = version + 1', 'updated_by = ?', 'updated_at = ?');
@@ -595,11 +614,13 @@ function splitThing(user, id, b) {
   const parent = b.parent_id == null || b.parent_id === '' ? null : Number(b.parent_id);
   if (parent != null && !db.prepare('SELECT 1 FROM things WHERE id = ? AND is_container = 1').get(parent)) throw bad('Doel bestaat niet of is geen container');
   if (parent === cur.parent_id) throw bad('Kies een andere plek dan waar het nu ligt');
+  // Het nieuwe deel krijgt dezelfde staat, tenzij je meteen een andere kiest (bv. 1 van 2 sealed is nu geopend).
+  const cond = 'condition' in b ? conditionOrNull(b.condition) : cur.condition;
   const names = allNames();
   const where = parent ? `"${names.get(parent).name}"` : 'het hoofdniveau';
   const left = Math.round((cur.quantity - qty) * 1000) / 1000;
   const twin = db.prepare(`SELECT * FROM things WHERE ${parent == null ? 'parent_id IS NULL' : 'parent_id = ?'} AND is_container = 0 AND id != ? ORDER BY id`)
-    .all(...(parent == null ? [] : [parent]), id).find((t) => normName(t.name) === normName(cur.name));
+    .all(...(parent == null ? [] : [parent]), id).find((t) => normName(t.name) === normName(cur.name) && (t.condition ?? null) === cond);
   const imgs = twin ? [] : db.prepare('SELECT * FROM images WHERE thing_id = ? ORDER BY position, id').all(id);
   const copies = [];
   let targetId;
@@ -612,13 +633,13 @@ function splitThing(user, id, b) {
       db.prepare('INSERT OR IGNORE INTO thing_tags(thing_id, tag_id) SELECT ?, tag_id FROM thing_tags WHERE thing_id = ?').run(twin.id, id);
     } else {
       // Kopie: geen NFC-tag (hoort bij één ding), geen meldgrens, niet uitgeleend en niet op de boodschappenlijst.
-      targetId = Number(db.prepare(`INSERT INTO things(parent_id,is_container,name,description,notes,quantity,min_quantity,barcode,nfc_id,price,expires_on,favourite,created_by,updated_by,created_at,updated_at)
-        VALUES(?,0,?,?,?,?,NULL,?,NULL,?,?,?,?,?,?,?)`).run(parent, cur.name, cur.description, cur.notes, qty, cur.barcode, cur.price, cur.expires_on, cur.favourite, user.id, user.id, t, t).lastInsertRowid);
+      targetId = Number(db.prepare(`INSERT INTO things(parent_id,is_container,name,description,notes,quantity,min_quantity,barcode,nfc_id,price,expires_on,favourite,condition,created_by,updated_by,created_at,updated_at)
+        VALUES(?,0,?,?,?,?,NULL,?,NULL,?,?,?,?,?,?,?,?)`).run(parent, cur.name, cur.description, cur.notes, qty, cur.barcode, cur.price, cur.expires_on, cur.favourite, cond, user.id, user.id, t, t).lastInsertRowid);
       db.prepare('INSERT INTO thing_tags(thing_id, tag_id) SELECT ?, tag_id FROM thing_tags WHERE thing_id = ?').run(targetId, id);
       const ins = db.prepare('INSERT INTO images(thing_id,mime,ext,has_thumb,position,created_by,created_at) VALUES(?,?,?,?,?,?,?)');
       for (const im of imgs) copies.push([im, Number(ins.run(targetId, im.mime, im.ext, im.has_thumb, im.position, user.id, t).lastInsertRowid)]);
     }
-    const msg = `${user.display_name} zette ${num(qty)} van "${cur.name}" over naar ${where}${twin ? ' (bij het item dat daar al lag)' : ''}; hier ${num(cur.quantity)} → ${num(left)}`;
+    const msg = `${user.display_name} zette ${num(qty)} van "${cur.name}" over naar ${where}${cond !== (cur.condition ?? null) ? ` als ${CONDITIONS[cond] || 'staat onbekend'}` : ''}${twin ? ' (bij het item dat daar al lag)' : ''}; hier ${num(cur.quantity)} → ${num(left)}`;
     logActivity(user, id, 'split', msg);
   });
   for (const [im, nid] of copies) for (const suffix of ['', '.thumb']) {
@@ -868,11 +889,11 @@ route('GET', '/api/export.csv', USER, ({ res }) => {
   const tagNames = new Map(db.prepare('SELECT id, name FROM tags').all().map((t) => [t.id, t.name]));
   const tt = new Map();
   for (const r of db.prepare('SELECT thing_id, tag_id FROM thing_tags').all()) (tt.get(r.thing_id) || tt.set(r.thing_id, []).get(r.thing_id)).push(tagNames.get(r.tag_id));
-  const head = ['id', 'type', 'naam', 'locatie', 'aantal', 'minimum', 'barcode', 'prijs', 'houdbaar_tot', 'tags', 'omschrijving', 'notities'];
+  const head = ['id', 'type', 'naam', 'locatie', 'aantal', 'minimum', 'barcode', 'prijs', 'houdbaar_tot', 'tags', 'omschrijving', 'notities', 'staat'];
   const lines = [head.join(',')];
   for (const t of db.prepare('SELECT * FROM things ORDER BY id').all()) {
     const loc = pathOf(names, t.id).slice(0, -1).map((p) => p.name).join(' > ');
-    lines.push([t.id, t.is_container ? 'container' : 'item', t.name, loc, t.quantity, t.min_quantity, t.barcode, t.price, t.expires_on, (tt.get(t.id) || []).join('|'), t.description, t.notes].map(csvCell).join(','));
+    lines.push([t.id, t.is_container ? 'container' : 'item', t.name, loc, t.quantity, t.min_quantity, t.barcode, t.price, t.expires_on, (tt.get(t.id) || []).join('|'), t.description, t.notes, CONDITIONS[t.condition] || ''].map(csvCell).join(','));
   }
   const body = Buffer.from('﻿' + lines.join('\r\n') + '\r\n', 'utf8');
   res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="mijn-spullen-${new Date().toISOString().slice(0, 10)}.csv"`, 'Content-Length': body.length });
@@ -930,6 +951,10 @@ route('POST', '/api/things/bulk', USER, async ({ req, user }) => {
         if (r.changes) { db.prepare('UPDATE things SET version = version + 1, updated_by = ?, updated_at = ? WHERE id = ?').run(user.id, now(), id); done++; }
       }
     });
+  } else if (b.action === 'condition') {
+    const c = conditionOrNull(b.value);
+    const upd = db.prepare('UPDATE things SET condition = ?, version = version + 1, updated_by = ?, updated_at = ? WHERE id = ? AND is_container = 0 AND condition IS NOT ?');
+    tx(db, () => { for (const id of existing) done += upd.run(c, user.id, now(), id, c).changes; });
   } else if (b.action === 'favourite' || b.action === 'list') {
     const col = b.action === 'favourite' ? 'favourite' : 'on_list';
     const upd = db.prepare(`UPDATE things SET ${col} = ?, version = version + 1, updated_by = ?, updated_at = ? WHERE id = ?`);
@@ -1001,7 +1026,7 @@ function mergeInto(user, keep, drop, sumQty) {
     }
   }
   const set = {};
-  for (const f of ['description', 'barcode', 'price', 'expires_on', 'min_quantity', 'lent_to', 'lent_at', 'lent_due']) {
+  for (const f of ['description', 'barcode', 'price', 'expires_on', 'min_quantity', 'condition', 'lent_to', 'lent_at', 'lent_due']) {
     if ((k[f] == null || k[f] === '') && d[f] != null && d[f] !== '') set[f] = d[f];
   }
   if (d.notes && d.notes !== k.notes && !(k.notes || '').includes(d.notes)) set.notes = k.notes ? `${k.notes}\n${d.notes}` : d.notes;

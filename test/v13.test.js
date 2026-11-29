@@ -1,0 +1,95 @@
+'use strict';
+// 1.3.0: staat van een item (nieuw in doos, geopend, gebouwd, los/incompleet).
+const test = require('node:test');
+const assert = require('node:assert');
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-v13-'));
+let server, base, cookie = '';
+const a = async (method, url, body, type) => {
+  const raw = Buffer.isBuffer(body);
+  const res = await fetch(base + url, { method, headers: { 'x-requested-with': 'mijn-spullen', ...(cookie ? { cookie } : {}), ...(body ? { 'content-type': type || 'application/json' } : {}) }, body: body ? (raw ? body : JSON.stringify(body)) : undefined });
+  const sc = res.headers.get('set-cookie'); if (sc) cookie = sc.split(';')[0];
+  return { status: res.status, body: await res.json() };
+};
+
+test.before(async () => {
+  ({ server } = require('../server/index.js'));
+  await new Promise((r) => server.listen(0, r));
+  base = `http://127.0.0.1:${server.address().port}`;
+  await a('POST', '/api/setup', { username: 'steno', display_name: 'Steno', password: 'langgenoeg1' });
+});
+test.after(() => { server.close(); server.closeAllConnections?.(); });
+
+test('staat opslaan, wijzigen, leegmaken en weigeren bij onbekende waarde', async () => {
+  const t = (await a('POST', '/api/things', { name: 'Jazz Club', condition: 'nib' })).body.thing;
+  assert.strictEqual(t.condition, 'nib');
+  const leeg = (await a('POST', '/api/things', { name: 'Zonder staat' })).body.thing;
+  assert.strictEqual(leeg.condition, null);
+  let r = await a('PATCH', `/api/things/${t.id}`, { condition: 'built' });
+  assert.strictEqual(r.body.thing.condition, 'built');
+  r = await a('PATCH', `/api/things/${t.id}`, { condition: null });
+  assert.strictEqual(r.body.thing.condition, null);
+  r = await a('PATCH', `/api/things/${t.id}`, { condition: 'kapot' });
+  assert.strictEqual(r.status, 400);
+});
+
+test('zoeken op staat, ook meerdere tegelijk en onbekend', async () => {
+  const doos = (await a('POST', '/api/things', { name: 'Zoekdoos', is_container: true })).body.thing;
+  await a('POST', '/api/things', { name: 'Set A', condition: 'nib', parent_id: doos.id });
+  await a('POST', '/api/things', { name: 'Set B', condition: 'opened', parent_id: doos.id });
+  await a('POST', '/api/things', { name: 'Set C', condition: 'built', parent_id: doos.id });
+  await a('POST', '/api/things', { name: 'Set D', parent_id: doos.id });
+  const names = async (qs) => (await a('GET', `/api/things?scope=${doos.id}&${qs}`)).body.things.map((t) => t.name).sort();
+  assert.deepStrictEqual(await names('condition=nib'), ['Set A']);
+  assert.deepStrictEqual(await names('condition=nib,opened'), ['Set A', 'Set B']);
+  assert.deepStrictEqual(await names('condition=none'), ['Set D']);
+  assert.deepStrictEqual(await names('condition=onzin'), ['Set A', 'Set B', 'Set C', 'Set D']);
+});
+
+test('deel verplaatsen: nieuw deel neemt de staat over, of krijgt meteen een andere', async () => {
+  const kast = (await a('POST', '/api/things', { name: 'Kast', is_container: true })).body.thing;
+  const tafel = (await a('POST', '/api/things', { name: 'Tafel', is_container: true })).body.thing;
+  const set = (await a('POST', '/api/things', { name: 'Treinset', quantity: 3, condition: 'nib', parent_id: kast.id })).body.thing;
+
+  let r = await a('POST', `/api/things/${set.id}/split`, { quantity: 1, parent_id: tafel.id });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  assert.strictEqual(r.body.target.condition, 'nib');
+  assert.strictEqual(r.body.thing.condition, 'nib');
+
+  // Een tweede, nu geopend: komt NIET bij de sealed set op de tafel, maar als apart item.
+  r = await a('POST', `/api/things/${set.id}/split`, { quantity: 1, parent_id: tafel.id, condition: 'opened' });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  assert.strictEqual(r.body.merged, false);
+  assert.strictEqual(r.body.target.condition, 'opened');
+  assert.strictEqual(r.body.thing.quantity, 1);
+  assert.strictEqual(r.body.thing.condition, 'nib');
+  const opTafel = (await a('GET', `/api/things?parent=${tafel.id}`)).body.things.map((t) => [t.condition, t.quantity]).sort();
+  assert.deepStrictEqual(opTafel, [['nib', 1], ['opened', 1]]);
+  const act = JSON.stringify((await a('GET', '/api/activity')).body.activity);
+  assert.ok(act.includes('als Geopend'));
+
+  r = await a('POST', `/api/things/${set.id}/split`, { quantity: 0.5, parent_id: tafel.id, condition: 'xx' });
+  assert.strictEqual(r.status, 400);
+});
+
+test('staat voor meerdere items tegelijk, containers blijven ongemoeid', async () => {
+  const doos = (await a('POST', '/api/things', { name: 'Bulkdoos', is_container: true })).body.thing;
+  const x = (await a('POST', '/api/things', { name: 'X', parent_id: doos.id })).body.thing;
+  const y = (await a('POST', '/api/things', { name: 'Y', parent_id: doos.id, condition: 'nib' })).body.thing;
+  const r = await a('POST', '/api/things/bulk', { ids: [doos.id, x.id, y.id], action: 'condition', value: 'nib' });
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(r.body.done, 1); // alleen X veranderde
+  assert.strictEqual((await a('GET', `/api/things/${x.id}`)).body.thing.condition, 'nib');
+  assert.strictEqual((await a('GET', `/api/things/${doos.id}`)).body.thing.condition, null);
+  assert.strictEqual((await a('POST', '/api/things/bulk', { ids: [x.id], action: 'condition', value: 'raar' })).status, 400);
+});
+
+test('export.csv heeft een kolom staat', async () => {
+  const res = await fetch(`${base}/api/export.csv`, { headers: { cookie } });
+  const txt = await res.text();
+  assert.ok(txt.split('\r\n')[0].endsWith(',staat'));
+  assert.ok(txt.includes('Nieuw in doos'));
+});
