@@ -2,6 +2,14 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.2.0 — deel van een item verplaatsen (2026-11-29)
+
+- **Deel verplaatsen.** Heb je 2 van iets en neem je er 1 mee, open dan het item en tik *Deel verplaatsen*. Kies
+  hoeveel en waarheen: hier gaat het aantal omlaag (2 → 1) en op de nieuwe plek komt hetzelfde item (naam, foto's,
+  tags, omschrijving) met het aantal dat je meenam. Ligt daar al een item met dezelfde naam, dan gaat het aantal daar
+  omhoog. De knop staat alleen bij items met een aantal hoger dan 1. De activiteit toont wat er van waar naar waar ging.
+  Dit is de eenvoudige versie van "één item op meerdere plekken"; bij zoeken zie je beide plekken al samen met het totaal.
+
 ## 1.1.0 — vrije doosnummers (2026-11-29)
 
 - **Welke doosnummers zijn nog vrij?** Maak je een nieuwe container (of een doos via *Foto van een open doos*), dan

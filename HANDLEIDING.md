@@ -13,6 +13,7 @@ wijzigingen van anderen verschijnen meteen. Open de app op https://spullen.steno
 | iets terugvinden | Typ in het zoekveld op het startscherm, of gebruik **Zoeken** voor filters |
 | een product scannen | Scanknop in de bovenbalk (barcode of QR-label) |
 | het aantal aanpassen | **−** en **+** in de lijst |
+| een deel ergens anders neerleggen | Open het item → **Deel verplaatsen** |
 | iets snel op 0 zetten of weggooien | Veeg de rij naar links: **Op 0** of **Verwijderen** |
 | iets terughalen | Tik *Ongedaan maken* in de melding, of *Meer → Prullenbak* (30 dagen) |
 | meerdere dingen tegelijk aanpassen | Houd een rij lang ingedrukt en vink de rest aan |
@@ -23,6 +24,11 @@ wijzigingen van anderen verschijnen meteen. Open de app op https://spullen.steno
 - **Items** zijn de spullen zelf. Een item heeft een naam, aantal, en naar wens een omschrijving, foto's (tot 10),
   tags, barcode, prijs, houdbaarheidsdatum, een "bijna op"-drempel en notities.
 - **Verplaatsen**: open het item → *Wijzig* → kies een andere locatie. Voor meerdere tegelijk: selecteren en *Verplaatsen*.
+- **Deel verplaatsen**: heb je er meer dan één en neem je er een paar mee (bijvoorbeeld 1 van je 2 hoofdlampen naar
+  de camper)? Open het item → *Deel verplaatsen*, kies hoeveel en waarheen. Hier gaat het aantal omlaag en op de nieuwe
+  plek komt hetzelfde item met dezelfde foto's en tags. Ligt daar al een item met dezelfde naam, dan gaat het aantal
+  daar omhoog in plaats van dat er een tweede bij komt. Een NFC-tag en de "bijna op"-drempel blijven bij het origineel.
+  Neem je ze allemaal mee, gebruik dan gewoon *Locatie*.
 - **Favorieten**: de ster bij een item. De ster in de bovenbalk toont alleen favorieten op de huidige plek en eronder.
 - Bewerkt iemand anders hetzelfde item op hetzelfde moment, dan waarschuwt de app in plaats van stilletjes te overschrijven.
 
