@@ -184,6 +184,17 @@ function migrate(db, dataDir) {
         upd.run('empty', at, r.id);
         log.run(r.id, 'update', `Staat van "${r.name}" gezet op Lege doos (had de tag Lege doos; update 1.3.1)`, at);
       }
+      // Daarna de tag weghalen (afgesproken met Steno), maar alleen als hij nergens anders meer voor nodig is:
+      // geen subtags en alle items ermee hebben nu staat Lege doos. Containers met de tag houden hem.
+      for (const g of db.prepare("SELECT id, name FROM tags WHERE lower(trim(name)) = 'lege doos'").all()) {
+        if (db.prepare('SELECT 1 FROM tags WHERE parent_id = ?').get(g.id)) continue;
+        const rest = db.prepare(`SELECT COUNT(*) c FROM thing_tags tt JOIN things t ON t.id = tt.thing_id
+          WHERE tt.tag_id = ? AND (t.is_container = 1 OR t.condition IS NOT 'empty')`).get(g.id).c;
+        if (rest) continue;
+        const n = db.prepare('DELETE FROM thing_tags WHERE tag_id = ?').run(g.id).changes;
+        db.prepare('DELETE FROM tags WHERE id = ?').run(g.id);
+        log.run(null, 'tag', `Tag "${g.name}" weggehaald: is nu de staat Lege doos (${n} item${n === 1 ? '' : 's'}; update 1.3.1)`, at);
+      }
     });
   }
   db.prepare("INSERT INTO meta(key,value) VALUES('schema_version',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")

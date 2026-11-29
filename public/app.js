@@ -226,6 +226,7 @@ async function pickTag() {
 // ============ rijen ============
 // Staat van een item (leeg = onbekend). Volgorde = volgorde van de keuzes.
 const CONDITIONS = [['nib', 'Nieuw in doos'], ['opened', 'Geopend'], ['built', 'Gebouwd'], ['loose', 'Los/incompleet'], ['empty', 'Lege doos']];
+const COND_COLOR = { nib: '#16a34a', opened: '#d97706', built: '#2563eb', loose: '#64748b', empty: '#a16207' };
 const condName = (c) => (CONDITIONS.find(([k]) => k === c) || [])[1] || '';
 // Tikbare keuzes; nog eens tikken op de gekozen staat maakt hem weer onbekend.
 function condChips(value, onPick) {
@@ -239,7 +240,8 @@ function condChips(value, onPick) {
 }
 function badgesFor(t) {
   const b = [];
-  if (t.condition === 'nib') b.push(h('span', { class: 'badge nib', title: 'Nieuw in doos' }, 'Nieuw'));
+  // Staat als vaste "tag": eigen kleur en rand, niet te bewerken als tag. Nieuw in doos kort als "Nieuw".
+  if (t.condition && !t.is_container) b.push(h('span', { class: 'badge cond' + (t.condition === 'nib' ? ' nib' : ''), style: `--c:${COND_COLOR[t.condition] || '#64748b'}`, title: `Staat: ${condName(t.condition)}` }, t.condition === 'nib' ? 'Nieuw' : condName(t.condition)));
   if (t.lent_to) b.push(h('span', { class: 'badge lent' }, `Bij ${t.lent_to}`));
   if (!t.is_container && t.min_quantity != null && t.quantity <= t.min_quantity) b.push(h('span', { class: 'badge low' }, 'Bijna op'));
   const d = daysUntil(t.expires_on);
@@ -554,8 +556,9 @@ async function viewSearch(q, token) {
       chip('Verloopt ≤ 30 d', state.expiring === '30', () => { state.expiring = state.expiring === '30' ? '' : '30'; }),
       chip('★ Favoriet', state.favourite, () => { state.favourite = !state.favourite; }),
       chip('Uitgeleend', state.lent, () => { state.lent = !state.lent; }),
-      CONDITIONS.map(([k, lbl]) => chip(lbl, state.cond.includes(k), () => { state.cond = state.cond.includes(k) ? state.cond.filter((x) => x !== k) : [...state.cond, k]; })),
-      tagFilterChips(state, chip, () => { drawChips(); run().catch((e) => toast(e.message, true)); })));
+      tagFilterChips(state, chip, () => { drawChips(); run().catch((e) => toast(e.message, true)); }),
+      // Staten staan tussen de tags, als vaste tags met een gekleurd bolletje; te combineren met gewone tags.
+      CONDITIONS.map(([k, lbl]) => chip(lbl, state.cond.includes(k), () => { state.cond = state.cond.includes(k) ? state.cond.filter((x) => x !== k) : [...state.cond, k]; }, COND_COLOR[k]))));
   };
   input.addEventListener('input', debounce(() => { state.q = input.value.trim(); run().catch((e) => toast(e.message, true)); }, 250));
   main.append(h('div', { class: 'search' }, icon('search'), input), chipBox, results, barBox);

@@ -5,10 +5,12 @@ Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat i
 ## 1.3.1 — "Nieuw" en staat Lege doos (2026-11-29)
 
 - **Badge heet nu "Nieuw"** in plaats van het Engelse "NIB".
+- **Staat als vaste tag.** Elke staat staat nu in de lijst als een tag met een eigen kleur en rand, vóór de gewone
+  tags. In *Zoeken* staan de staten met een gekleurd bolletje tussen de tags en zijn ze te combineren met gewone tags.
 - **Nieuwe staat: Lege doos**, voor een doos zonder inhoud. Ook als filter in *Zoeken*.
 - **Eenmalig bij deze update:** items met de tag *Lege doos* krijgen de staat *Lege doos*, alleen als hun staat nog leeg
-  was. Elk item krijgt een regel in de activiteit. De tag zelf blijft bestaan; die kun je later zelf weghalen als je hem
-  niet meer nodig hebt.
+  was. Elk item krijgt een regel in de activiteit. Daarna verdwijnt de tag *Lege doos* (afgesproken met Steno), maar
+  alleen als hij nergens anders meer voor nodig is: geen subtags, geen containers en geen items met een andere staat.
 
 ## 1.3.0 — staat van een item (2026-11-29)
 

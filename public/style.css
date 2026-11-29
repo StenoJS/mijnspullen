@@ -91,9 +91,10 @@ main { flex: 1; padding: 4px 16px 110px; }
 .badge.low { background: var(--danger-soft); color: var(--danger); }
 .badge.exp { background: var(--warn-soft); color: var(--warn); }
 .badge.tag { color: #fff; }
-.badge.nib { background: #dcfce7; color: #166534; letter-spacing: .04em; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .badge.nib { background: #14532d; color: #bbf7d0; } }
-:root[data-theme="dark"] .badge.nib { background: #14532d; color: #bbf7d0; }
+.badge.cond { background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--c); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 45%, transparent); }
+.badge.nib { letter-spacing: .02em; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .badge.cond { color: color-mix(in srgb, var(--c) 55%, white); } }
+:root[data-theme="dark"] .badge.cond { color: color-mix(in srgb, var(--c) 55%, white); }
 .qty { display: flex; align-items: center; gap: 2px; flex: none; }
 .qty button { width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); cursor: pointer; display: grid; place-items: center; }
 .qty output { min-width: 28px; text-align: center; font-weight: 700; }

@@ -33,8 +33,8 @@ wijzigingen van anderen verschijnen meteen. Open de app op https://spullen.steno
   2 sealed sets en open je er 1, kies dan *Geopend*. Een item met een andere staat telt dan apart, ook als er op de
   nieuwe plek al een gelijknamig item ligt.
 - **Staat**: bij een item kies je *Nieuw in doos*, *Geopend*, *Gebouwd*, *Los/incompleet* of *Lege doos* (alleen de doos, zonder inhoud). Tik nog eens op de
-  gekozen staat om hem weer leeg (onbekend) te maken. Items die nieuw in doos zijn krijgen in de lijst een groen
-  badge **Nieuw**. Voor veel items tegelijk: selecteren en *Staat*. Containers hebben geen staat.
+  gekozen staat om hem weer leeg (onbekend) te maken. De staat staat in de lijst als een vaste tag in een eigen
+  kleur vóór je gewone tags (nieuw in doos heet daar kort **Nieuw**). Je bewerkt hem bij het item, niet onder *Tags*. Voor veel items tegelijk: selecteren en *Staat*. Containers hebben geen staat.
   Neem je ze allemaal mee, gebruik dan gewoon *Locatie*.
 - **Favorieten**: de ster bij een item. De ster in de bovenbalk toont alleen favorieten op de huidige plek en eronder.
 - Bewerkt iemand anders hetzelfde item op hetzelfde moment, dan waarschuwt de app in plaats van stilletjes te overschrijven.
