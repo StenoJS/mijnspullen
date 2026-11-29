@@ -688,10 +688,12 @@ async function pickLocation(excludeId, currentId, onlyContainers) {
 }
 
 // Doosnummers: vrije nummers als tikbare chips, plus waarschuwing als het getypte nummer al bestaat.
+const BOX_RE = /^\s*(?:(?:doos|box)\s*#?\s*(\d{1,5})(?!\d)|#?\s*(\d{1,5})\s*$)/i;
+const boxNum = (name) => { const m = String(name || '').match(BOX_RE); return m ? Number(m[1] || m[2]) : null; };
 const rangeText = ([a, b]) => (a === b ? `${a}` : b === a + 1 ? `${a}, ${b}` : `${a}–${b}`);
 function boxNumsView(nums, name, pick) {
   if (!nums) return null;
-  const typed = (String(name || '').match(/^\s*(?:(?:doos|box)\s*#?\s*(\d{1,5})(?!\d)|#?\s*(\d{1,5})\s*$)/i) || []).slice(1).find(Boolean);
+  const typed = boxNum(name);
   const taken = typed && nums.boxes[Number(typed)];
   const free = [];
   for (const [a, b] of nums.free) for (let n = a; n <= b && free.length < 8; n++) free.push(n);
@@ -1394,6 +1396,20 @@ function nfcLinkDialog(t) {
   });
 }
 
+// Label: QR met naam ernaast. Een doos met een nummer ("Doos 104") krijgt een groot nummer dat je op afstand
+// leest, met de QR klein in de hoek (eventueel met een NFC-tag erachter).
+function label(n) {
+  const num = n.is_container ? boxNum(n.name) : null;
+  if (num == null) return h('div', { class: 'lbl' }, qrSvg(thingUrl(n), { ecc: 'Q' }),
+    h('div', { class: 'lbl-txt' }, h('b', {}, n.name), n.where && h('small', {}, n.where), h('small', { class: 'lbl-id' }, `#${n.id}`)));
+  const extra = n.name.replace(BOX_RE, '').trim(); // "Doos 12 kabels" → "kabels"
+  return h('div', { class: 'lbl box' },
+    h('div', { class: 'lbl-num' }, String(num)),
+    h('div', { class: 'lbl-foot' },
+      h('div', { class: 'lbl-txt' }, h('b', {}, extra ? `Doos · ${extra}` : 'Doos'), n.where && h('small', {}, n.where)),
+      qrSvg(thingUrl(n), { ecc: 'Q' })));
+}
+
 async function viewLabels(id, q, token) {
   const opts = { items: q.items === '1', size: q.size || 'm', only: q.only === '1' };
   const load = async () => {
@@ -1421,8 +1437,7 @@ async function viewLabels(id, q, token) {
           [['s', 'Klein'], ['m', 'Middel'], ['l', 'Groot']].map(([k, l]) => h('button', { class: 'chip' + (opts.size === k ? ' on' : ''), onclick: () => setQ('size', k) }, l)),
           !opts.only && h('button', { class: 'chip' + (opts.items ? ' on' : ''), onclick: () => setQ('items', opts.items ? '' : '1') }, 'Ook items'),
           h('button', { class: 'chip on', onclick: () => window.print() }, icon('print'), 'Printen'))),
-      list.length ? h('div', { class: `labels size-${opts.size}` }, list.map((n) => h('div', { class: 'lbl' }, qrSvg(thingUrl(n), { ecc: 'Q' }),
-        h('div', { class: 'lbl-txt' }, h('b', {}, n.name), n.where && h('small', {}, n.where), h('small', { class: 'lbl-id' }, `#${n.id}`)))))
+      list.length ? h('div', { class: `labels size-${opts.size}` }, list.map((n) => label(n)))
         : h('div', { class: 'empty' }, 'Geen containers om een label voor te maken.'));
   };
   refresh = null;

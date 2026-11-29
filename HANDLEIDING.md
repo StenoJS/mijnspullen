@@ -63,7 +63,9 @@ via *Alle tags…*. Standaard zie je alleen items met **alle** gekozen tags (bij
 ## Scannen, NFC en labels
 
 - **Scannen** werkt met barcodes van producten en met de QR-labels van de app. Een QR-label opent meteen die plek.
-- **QR-labels printen**: *Meer → Labels printen* (of vanuit een container), in drie formaten.
+- **QR-labels printen**: *Meer → Labels printen* (of vanuit een container), in drie formaten. Een doos met een
+  nummer (*Doos 104*) krijgt een label met het nummer groot, leesbaar van afstand, en de QR klein in de hoek. Tip:
+  plak er een NFC-tag achter en koppel die aan de doos. Dan werken tikken én scannen.
 - **NFC-tags** (Chrome op Android): koppel een tag aan een item of doos. Tag aantikken opent het, ook als de app dicht is.
 
 ## Boodschappen, uitlenen en houdbaarheid

@@ -9,6 +9,9 @@ Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat i
   107, 111–113*. Tik op een nummer om *Doos 104* in te vullen, of op *Doos 115 (volgende)*. Typ je een nummer dat al
   bestaat, dan krijg je een waarschuwing, en nummers die twee keer gebruikt worden staan eronder. Een doos in de
   prullenbak telt niet mee.
+- **Doos-labels met groot nummer.** Een label voor een doos met een nummer (*Doos 104*) toont nu het nummer groot,
+  zodat je het van een afstand leest, met de QR-code klein in de hoek. Andere labels blijven zoals ze waren. Wil je
+  ook NFC, plak dan een NFC-tag achter het label en koppel hem aan de doos.
 
 ## 1.0.0 — eerste release (2026-11-29)
 

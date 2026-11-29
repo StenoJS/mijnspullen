@@ -197,6 +197,11 @@ svg.qr { width: 100%; height: 100%; display: block; }
 .lbl-txt b { display: block; overflow-wrap: anywhere; }
 .lbl-txt small { display: block; color: #444; overflow-wrap: anywhere; }
 .lbl-txt .lbl-id { color: #888; }
+/* doos met nummer: groot nummer, QR klein in de hoek */
+.lbl.box { flex-direction: column; align-items: stretch; gap: 2px; }
+.lbl-num { font-size: calc(var(--qs) * 1.15); font-weight: 800; line-height: .95; text-align: center; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.lbl-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 6px; }
+.lbl.box svg.qr { width: max(calc(var(--qs) * .55), 44px); height: max(calc(var(--qs) * .55), 44px); }
 
 @media print {
   .topbar, .nav, .fab, .noprint, #toasts { display: none !important; }
