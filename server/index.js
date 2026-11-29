@@ -706,6 +706,7 @@ route('POST', '/api/things/:id/images', USER, async ({ req, params, user }) => {
   requireImage(buf, mime);
   return { image: storeImage(user, thingId, buf, mime, req) };
 });
+function thingVersion(id) { const r = db.prepare('SELECT version FROM things WHERE id = ?').get(id); return r ? r.version : null; }
 function storeImage(user, thingId, buf, mime, req) {
   const ext = IMAGE_TYPES[mime];
   const pos = db.prepare('SELECT COALESCE(MAX(position),-1)+1 p FROM images WHERE thing_id = ?').get(thingId).p;
@@ -714,7 +715,8 @@ function storeImage(user, thingId, buf, mime, req) {
   fs.writeFileSync(path.join(IMG_DIR, `${id}.${ext}`), buf);
   db.prepare('UPDATE things SET version = version + 1, updated_by = ?, updated_at = ? WHERE id = ?').run(user.id, now(), thingId);
   changed(user, 'thing', thingId, req);
-  return { id, mime, has_thumb: 0 };
+  // thing_version: zo kan een open bewerkscherm zijn versie bijwerken en geeft "Opslaan" geen onterecht conflict.
+  return { id, mime, has_thumb: 0, thing_version: thingVersion(thingId) };
 }
 // ---------- Lego-sets (Rebrickable-database) ----------
 const LEGO_NAME = /^\s*(?:lego\s*)?#?\s*(\d{4,7}(?:-\d{1,2})?)\s*$/i; // 4+ cijfers: doosnummers (101) zijn geen sets
@@ -851,7 +853,7 @@ route('DELETE', '/api/images/:id', USER, ({ req, params, user }) => {
   deleteImageFiles([img]);
   db.prepare('UPDATE things SET version = version + 1, updated_by = ?, updated_at = ? WHERE id = ?').run(user.id, now(), img.thing_id);
   changed(user, 'thing', img.thing_id, req);
-  return { ok: true };
+  return { ok: true, thing_version: thingVersion(img.thing_id) };
 });
 
 // overzicht, activiteit, export
