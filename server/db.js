@@ -4,7 +4,7 @@ const { DatabaseSync } = require('node:sqlite');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
 
 function openDb(dataDir) {
   fs.mkdirSync(path.join(dataDir, 'images'), { recursive: true });
@@ -170,6 +170,32 @@ function migrate(db, dataDir) {
   if (current < 6) {
     // Staat van een item: nib (nieuw in doos), opened, built, loose; NULL = onbekend. Additief, bestaande data blijft gelijk.
     db.exec('ALTER TABLE things ADD COLUMN condition TEXT;');
+  }
+  if (current > 0 && current < 7) {
+    // 1.3.1: staat "Lege doos" erbij. Items met de tag "Lege doos" krijgen die staat, alleen als hun staat nog leeg
+    // is. Additief: de tag blijft staan, elke wijziging krijgt een activity-regel.
+    tx(db, () => {
+      const rows = db.prepare(`SELECT t.id, t.name FROM things t WHERE t.is_container = 0 AND t.condition IS NULL
+        AND EXISTS (SELECT 1 FROM thing_tags tt JOIN tags g ON g.id = tt.tag_id WHERE tt.thing_id = t.id AND lower(trim(g.name)) = 'lege doos')`).all();
+      const at = new Date().toISOString();
+      const upd = db.prepare('UPDATE things SET condition = ?, version = version + 1, updated_at = ? WHERE id = ?');
+      const log = db.prepare('INSERT INTO activity(user_id,thing_id,action,summary,at) VALUES(NULL,?,?,?,?)');
+      for (const r of rows) {
+        upd.run('empty', at, r.id);
+        log.run(r.id, 'update', `Staat van "${r.name}" gezet op Lege doos (had de tag Lege doos; update 1.3.1)`, at);
+      }
+      // Daarna de tag weghalen (afgesproken met Steno), maar alleen als hij nergens anders meer voor nodig is:
+      // geen subtags en alle items ermee hebben nu staat Lege doos. Containers met de tag houden hem.
+      for (const g of db.prepare("SELECT id, name FROM tags WHERE lower(trim(name)) = 'lege doos'").all()) {
+        if (db.prepare('SELECT 1 FROM tags WHERE parent_id = ?').get(g.id)) continue;
+        const rest = db.prepare(`SELECT COUNT(*) c FROM thing_tags tt JOIN things t ON t.id = tt.thing_id
+          WHERE tt.tag_id = ? AND (t.is_container = 1 OR t.condition IS NOT 'empty')`).get(g.id).c;
+        if (rest) continue;
+        const n = db.prepare('DELETE FROM thing_tags WHERE tag_id = ?').run(g.id).changes;
+        db.prepare('DELETE FROM tags WHERE id = ?').run(g.id);
+        log.run(null, 'tag', `Tag "${g.name}" weggehaald: is nu de staat Lege doos (${n} item${n === 1 ? '' : 's'}; update 1.3.1)`, at);
+      }
+    });
   }
   db.prepare("INSERT INTO meta(key,value) VALUES('schema_version',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
     .run(String(SCHEMA_VERSION));

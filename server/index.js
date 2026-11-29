@@ -261,7 +261,7 @@ function userName(id) {
 }
 
 // Staat van een item. Leeg (null) = onbekend.
-const CONDITIONS = { nib: 'Nieuw in doos', opened: 'Geopend', built: 'Gebouwd', loose: 'Los/incompleet' };
+const CONDITIONS = { nib: 'Nieuw in doos', opened: 'Geopend', built: 'Gebouwd', loose: 'Los/incompleet', empty: 'Lege doos' };
 function conditionOrNull(v) {
   if (v == null || v === '') return null;
   if (!Object.hasOwn(CONDITIONS, v)) throw bad('Onbekende staat');
