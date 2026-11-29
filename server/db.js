@@ -4,7 +4,7 @@ const { DatabaseSync } = require('node:sqlite');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 
 function openDb(dataDir) {
   fs.mkdirSync(path.join(dataDir, 'images'), { recursive: true });
@@ -166,6 +166,10 @@ function migrate(db, dataDir) {
     } finally {
       db.exec('PRAGMA foreign_keys = ON;');
     }
+  }
+  if (current < 6) {
+    // Staat van een item: nib (nieuw in doos), opened, built, loose; NULL = onbekend. Additief, bestaande data blijft gelijk.
+    db.exec('ALTER TABLE things ADD COLUMN condition TEXT;');
   }
   db.prepare("INSERT INTO meta(key,value) VALUES('schema_version',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
     .run(String(SCHEMA_VERSION));

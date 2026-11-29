@@ -198,6 +198,7 @@ function bulkBar(redraw) {
     h('button', { class: 'btn sm', onclick: async () => { const r = await pickLocation(null, null, true); if (r) run({ action: 'move', parent_id: r.id }, (n) => `${n} verplaatst`); } }, icon('move'), 'Verplaatsen'),
     h('button', { class: 'btn sm', onclick: async () => { const t = await pickTag(); if (t) run({ action: t.remove ? 'untag' : 'tag', tag_id: t.id }, (n) => `Tag ${t.remove ? 'weggehaald bij' : 'gezet op'} ${n}`); } }, icon('tag'), 'Tag'),
     h('button', { class: 'btn sm', onclick: () => run({ action: 'list', value: true }, (n) => `${n} op de lijst`) }, icon('cart'), 'Op lijst'),
+    h('button', { class: 'btn sm', onclick: async () => { const c = await pickCondition(); if (c !== undefined) run({ action: 'condition', value: c }, (n) => `Staat ${c ? `"${condName(c)}"` : 'leeggemaakt'} bij ${n} item${n === 1 ? '' : 's'}`); } }, 'Staat'),
     h('button', { class: 'btn sm danger', onclick: async () => {
       if (!sel.ids.size) return;
       if (await confirmDialog(`${sel.ids.size} dingen verwijderen?`, `Ze gaan naar de prullenbak (Meer → Prullenbak) en zijn daar ${30} dagen terug te zetten. Wat erin zit gaat mee.`)) run({ action: 'delete' }, (n) => `${n} naar de prullenbak`);
@@ -208,6 +209,14 @@ function bulkBar(redraw) {
   if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty('--bulk-h', `${bar.firstChild.offsetHeight}px`)).observe(bar.firstChild);
   return bar;
 }
+// Staat kiezen voor de selectie: geeft de staat, null (onbekend maken) of undefined (annuleren).
+function pickCondition() {
+  return openDialog((close) => h('div', { class: 'dlg' }, h('h2', {}, 'Staat zetten'),
+    h('p', { style: 'margin:0;color:var(--muted)' }, 'Geldt voor de geselecteerde items (containers slaan we over).'),
+    h('div', { class: 'list' }, ...CONDITIONS.map(([k, lbl]) => h('button', { class: 'btn', style: 'justify-content:flex-start', onclick: () => close(k) }, lbl)),
+      h('button', { class: 'btn ghost', style: 'justify-content:flex-start', onclick: () => close(null) }, 'Onbekend (leegmaken)')),
+    h('div', { class: 'dlg-actions' }, h('button', { class: 'btn', onclick: () => close(undefined) }, 'Annuleren'))));
+}
 async function pickTag() {
   const remove = h('input', { type: 'checkbox' });
   const t = await tagPicker({ multi: false, title: 'Welke tag?', footer: h('label', { class: 'check' }, remove, 'Tag juist weghalen') });
@@ -215,8 +224,22 @@ async function pickTag() {
 }
 
 // ============ rijen ============
+// Staat van een item (leeg = onbekend). Volgorde = volgorde van de keuzes.
+const CONDITIONS = [['nib', 'Nieuw in doos'], ['opened', 'Geopend'], ['built', 'Gebouwd'], ['loose', 'Los/incompleet']];
+const condName = (c) => (CONDITIONS.find(([k]) => k === c) || [])[1] || '';
+// Tikbare keuzes; nog eens tikken op de gekozen staat maakt hem weer onbekend.
+function condChips(value, onPick) {
+  const box = h('div', { class: 'chips cond-chips', role: 'radiogroup', 'aria-label': 'Staat' });
+  const draw = () => box.replaceChildren(...CONDITIONS.map(([k, lbl]) => h('button', {
+    type: 'button', class: 'chip sm' + (value === k ? ' on' : ''), role: 'radio', 'aria-checked': String(value === k),
+    onclick: () => { value = value === k ? null : k; onPick(value); draw(); },
+  }, lbl)));
+  draw();
+  return box;
+}
 function badgesFor(t) {
   const b = [];
+  if (t.condition === 'nib') b.push(h('span', { class: 'badge nib', title: 'Nieuw in doos' }, 'NIB'));
   if (t.lent_to) b.push(h('span', { class: 'badge lent' }, `Bij ${t.lent_to}`));
   if (!t.is_container && t.min_quantity != null && t.quantity <= t.min_quantity) b.push(h('span', { class: 'badge low' }, 'Bijna op'));
   const d = daysUntil(t.expires_on);
@@ -498,7 +521,7 @@ function tagFilterChips(state, chip, redraw) {
 }
 
 async function viewSearch(q, token) {
-  const state = { q: q.q || '', low: q.low === '1', expiring: q.expiring || '', favourite: q.favourite === '1', tags: (q.tag || '').split(',').filter(Boolean), tagmode: q.tagmode === 'any' ? 'any' : '', lent: q.lent === '1' };
+  const state = { q: q.q || '', low: q.low === '1', expiring: q.expiring || '', favourite: q.favourite === '1', tags: (q.tag || '').split(',').filter(Boolean), tagmode: q.tagmode === 'any' ? 'any' : '', lent: q.lent === '1', cond: (q.condition || '').split(',').filter(Boolean) };
   const barBox = h('div');
   const redraw = () => { sb.classList.toggle('primary', sel.on); barBox.replaceChildren(...flat(bulkBar(redraw))); run().catch(() => {}); };
   const sb = h('button', { class: 'btn icon ghost', 'aria-label': 'Selecteren', title: 'Meerdere selecteren', onclick: () => { sel.on = !sel.on; sel.ids.clear(); redraw(); } }, icon('select'));
@@ -516,6 +539,7 @@ async function viewSearch(q, token) {
     if (state.tags.length) p.set('tag', state.tags.join(','));
     if (state.tags.length > 1 && state.tagmode) p.set('tagmode', state.tagmode);
     if (state.lent) p.set('lent', '1');
+    if (state.cond.length) p.set('condition', state.cond.join(','));
     history.replaceState(null, '', '#/search' + (p.toString() ? '?' + p : ''));
     navStack[navStack.length - 1] = here();
     p.set('sort', state.expiring ? 'expires' : 'name');
@@ -530,6 +554,7 @@ async function viewSearch(q, token) {
       chip('Verloopt ≤ 30 d', state.expiring === '30', () => { state.expiring = state.expiring === '30' ? '' : '30'; }),
       chip('★ Favoriet', state.favourite, () => { state.favourite = !state.favourite; }),
       chip('Uitgeleend', state.lent, () => { state.lent = !state.lent; }),
+      CONDITIONS.map(([k, lbl]) => chip(lbl, state.cond.includes(k), () => { state.cond = state.cond.includes(k) ? state.cond.filter((x) => x !== k) : [...state.cond, k]; })),
       tagFilterChips(state, chip, () => { drawChips(); run().catch((e) => toast(e.message, true)); })));
   };
   input.addEventListener('input', debounce(() => { state.q = input.value.trim(); run().catch((e) => toast(e.message, true)); }, 250));
@@ -537,7 +562,7 @@ async function viewSearch(q, token) {
   drawChips();
   refresh = () => run().catch(() => {});
   await run();
-  if (!state.q && !q.low && !q.expiring && !q.lent) input.focus();
+  if (!state.q && !q.low && !q.expiring && !q.lent && !q.condition) input.focus();
 }
 
 // ============ scannen ============
@@ -701,7 +726,7 @@ async function pickLocation(excludeId, currentId, onlyContainers) {
 // nieuwe plek komt een kopie (of het aantal komt bij een gelijknamig item dat daar al ligt).
 async function splitDialog(t) {
   const max = t.quantity;
-  let qty = max >= 2 ? 1 : max / 2, target;
+  let qty = max >= 2 ? 1 : max / 2, target, cond = t.condition || null;
   const where = h('span', {}, 'Kies een plek…');
   const info = h('div', { class: 'meta', style: 'margin:0' });
   const err = h('div', { class: 'error', role: 'alert' });
@@ -721,12 +746,13 @@ async function splitDialog(t) {
     const go = async () => {
       err.textContent = '';
       if (target === undefined) { err.textContent = 'Kies waar het naartoe gaat.'; return; }
-      try { close(await api('POST', `/api/things/${t.id}/split`, { quantity: qty, parent_id: target, version: t.version })); } catch (ex) { err.textContent = ex.message; }
+      try { close(await api('POST', `/api/things/${t.id}/split`, { quantity: qty, parent_id: target, condition: cond, version: t.version })); } catch (ex) { err.textContent = ex.message; }
     };
     return h('div', { class: 'dlg' }, h('h2', {}, 'Deel verplaatsen'),
       h('p', { style: 'margin:0;color:var(--muted)' }, `Je hebt ${num(max)}× "${t.name}". Hoeveel neem je mee, en waarheen?`),
       h('div', { class: 'field' }, h('label', {}, 'Aantal'), qtyI),
       h('div', { class: 'field' }, h('span', { class: 'label' }, 'Naar'), locBtn),
+      h('div', { class: 'field' }, h('span', { class: 'label' }, 'Staat van wat je meeneemt'), condChips(cond, (c) => { cond = c; })),
       info, err,
       h('div', { class: 'dlg-actions' }, h('button', { class: 'btn', onclick: () => close(undefined) }, 'Annuleren'), h('button', { class: 'btn primary', onclick: go }, 'Verplaatsen')));
   });
@@ -765,7 +791,7 @@ async function viewThing(id, q, token) {
   if (stale(token)) return;
   const isNew = !t;
   const f = isNew
-    ? { is_container: q.container === '1', name: '', description: '', notes: '', quantity: 1, min_quantity: '', barcode: q.barcode || '', nfc_id: q.nfc || null, price: '', expires_on: '', favourite: false, parent_id: q.parent ? Number(q.parent) : null, tag_ids: [], path: [] }
+    ? { is_container: q.container === '1', name: '', description: '', notes: '', quantity: 1, min_quantity: '', barcode: q.barcode || '', nfc_id: q.nfc || null, price: '', expires_on: '', favourite: false, condition: null, parent_id: q.parent ? Number(q.parent) : null, tag_ids: [], path: [] }
     : { ...t, min_quantity: t.min_quantity ?? '', barcode: t.barcode || '', price: t.price ?? '', expires_on: t.expires_on || '', lent_to: t.lent_to || '', lent_due: t.lent_due || '' };
   if (isNew && f.parent_id) { const p = (await api('GET', `/api/things/${f.parent_id}`).catch(() => null)); if (p) f.path = [...p.thing.path, { id: p.thing.id, name: p.thing.name }]; else f.parent_id = null; }
   const pending = []; // foto's voor een nog niet opgeslagen item
@@ -884,7 +910,7 @@ async function viewThing(id, q, token) {
       h('div', { class: 'chips', style: 'margin:0' },
         sel.map((g) => h('button', { type: 'button', class: 'tagchip', style: `background:${g.color};color:${textOn(g.color)}`, title: `${tagPath(g)} weghalen`, onclick: () => setTags(f.tag_ids.filter((x) => x !== g.id)) }, g.name, h('span', { class: 'x' }, '×'))),
         h('button', { type: 'button', class: 'chip', onclick: async () => { const ids = await tagPicker({ selected: f.tag_ids, title: 'Tags kiezen' }); if (ids) setTags(ids); } }, icon(sel.length ? 'tag' : 'plus'), sel.length ? 'Wijzigen' : 'Tags kiezen')),
-      sugg.length && h('div', { class: 'tag-sugg' }, h('span', {}, 'Snel:'),
+      sugg.length > 0 && h('div', { class: 'tag-sugg' }, h('span', {}, 'Snel:'),
         sugg.map((g) => h('button', { type: 'button', class: 'chip sm', onclick: () => setTags([...f.tag_ids, g.id]) }, h('span', { class: 'dot', style: `background:${g.color}` }), g.name)))));
   };
   drawTags();
@@ -968,8 +994,9 @@ async function viewThing(id, q, token) {
           try { await api('PATCH', `/api/things/${id}`, { lent_to: '', version: t.version }); toast(`"${t.name}" is terug`); dirty = false; route(); } catch (ex) { toast(ex.message, true); }
         } }, icon('undo'), 'Is terug'))));
   const listBtn = h('button', { type: 'button', class: 'btn sm' + (f.on_list ? ' primary' : ''), onclick: (e) => { f.on_list = !f.on_list; dirty = true; e.currentTarget.classList.toggle('primary', !!f.on_list); } }, icon('cart'), 'Op de lijst');
-  itemOnly.push(lendBox, listBtn);
-  if (f.is_container) [lendBox, listBtn].forEach((el) => { el.style.display = 'none'; });
+  const condF = h('div', { class: 'field' }, h('span', { class: 'label' }, 'Staat'), condChips(f.condition || null, (c) => { f.condition = c; dirty = true; }));
+  itemOnly.push(lendBox, listBtn, condF);
+  if (f.is_container) [lendBox, listBtn, condF].forEach((el) => { el.style.display = 'none'; });
   const favBtn = h('button', { type: 'button', class: 'btn sm', onclick: (e) => { f.favourite = !f.favourite; dirty = true; e.currentTarget.classList.toggle('primary', f.favourite); } }, icon('star'), 'Favoriet');
   if (f.favourite) favBtn.classList.add('primary');
 
@@ -978,7 +1005,7 @@ async function viewThing(id, q, token) {
     const body = {
       name: f.name, is_container: f.is_container, description: f.description, notes: f.notes, barcode: f.barcode,
       expires_on: f.expires_on, favourite: f.favourite, parent_id: f.parent_id, tag_ids: f.tag_ids, nfc_id: f.nfc_id || null,
-      ...(f.is_container ? {} : { lent_to: f.lent_to || '', lent_due: f.lent_to ? f.lent_due : '', on_list: !!f.on_list }),
+      ...(f.is_container ? {} : { lent_to: f.lent_to || '', lent_due: f.lent_to ? f.lent_due : '', on_list: !!f.on_list, condition: f.condition || null }),
       quantity: f.is_container ? (f.quantity === '' ? 1 : f.quantity) : f.quantity, min_quantity: f.is_container ? '' : f.min_quantity, price: f.is_container ? '' : f.price,
     };
     saveBtn.disabled = true; topSave.disabled = true;
@@ -1021,6 +1048,7 @@ async function viewThing(id, q, token) {
     h('div', { class: 'grid2' }, qtyF, minF),
     h('div', { class: 'field' }, h('label', {}, "Foto's"), photoBox, fileI, camI),
     h('div', { class: 'field' }, h('label', {}, 'Tags'), tagBox),
+    condF,
     h('div', { class: 'grid2' }, priceF, h('div', { class: 'field' }, h('label', {}, 'Houdbaar tot'), inp('expires_on', { type: 'date' }))),
     h('div', { class: 'field' }, h('label', {}, 'Barcode / QR'), h('div', { class: 'inline' }, barcodeI, lookupBtn, scanInto)),
     nfcField,
