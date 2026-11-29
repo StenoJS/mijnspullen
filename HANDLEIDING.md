@@ -48,6 +48,10 @@ Tik **+** op de plek waar het ligt. Je kunt kiezen uit:
   vrij zijn (gaten in de reeks). Tik op een nummer, bijvoorbeeld *Doos 104* of *Doos 115 (volgende)*, en de naam wordt
   ingevuld. Typ je zelf een nummer dat al bestaat, dan zie je een rode waarschuwing. Dozen die "Doos 101", "Box 101"
   of gewoon "101" heten tellen mee. Ook bij *Foto van een open doos* zie je de vrije nummers.
+- **Lege dozen hergebruiken**: bewaar je lege dozen opgevouwen, verplaats ze dan leeg naar een plek als *Opgevouwen
+  dozen*. Bij een nieuwe container staan de lege genummerde dozen boven de vrije nummers, opgevouwen dozen eerst. Tik
+  op een doos en bevestig: hij verhuist naar de plek waar je nu bent en gaat open. Nummer, foto en label blijven gelijk.
+  Bij *Foto van een open doos* kies je zo'n doos ook, dan komt de inhoud erin.
 - **Foto maken, AI vult in**: maak een foto, de AI stelt naam, omschrijving, tags en aantal voor. Controleer en sla op.
 - **Foto van een open doos of la (AI)**: één foto, en de AI maakt een lijst van alles wat erin zit. Vink af wat niet
   klopt en sla alles in één keer op.
@@ -83,6 +87,8 @@ via *Alle tags…*. Standaard zie je alleen items met **alle** gekozen tags (bij
 - **QR-labels printen**: *Meer → Labels printen* (of vanuit een container), in drie formaten. Een doos met een
   nummer (*Doos 104*) krijgt een label met het nummer groot, leesbaar van afstand, en de QR klein in de hoek. Tip:
   plak er een NFC-tag achter en koppel die aan de doos. Dan werken tikken én scannen.
+- **Labels van een selectie**: tik op *Selecteren*, kies de dozen of items die je wilt en tik in de balk onderin op
+  *Labels*. Je krijgt het printscherm met alleen die labels.
 - **NFC-tags** (Chrome op Android): koppel een tag aan een item of doos. Tag aantikken opent het, ook als de app dicht is.
 
 ## Boodschappen, uitlenen en houdbaarheid

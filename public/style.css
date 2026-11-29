@@ -305,4 +305,6 @@ body:has(.bulkbar) main { padding-bottom: calc(110px + var(--bulk-h, 120px)); }
 .box-nums { margin-top: 8px; }
 .box-nums .meta { margin: 0 0 6px; }
 .box-nums .chips { margin: 0 0 6px; }
+.chip.reuse img { width: 20px; height: 20px; border-radius: 4px; object-fit: cover; margin-left: -4px; }
+.chip.reuse { border-style: dashed; }
 .box-taken { color: var(--danger); font-size: .88rem; font-weight: 600; margin: 0 0 6px; }

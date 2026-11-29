@@ -563,7 +563,10 @@ route('PATCH', '/api/users/:id', ADMIN, async ({ req, params, user }) => {
 // spullen
 route('GET', '/api/things', USER, ({ query }) => ({ things: listThings(query) }));
 route('GET', '/api/tree', USER, () => ({ nodes: db.prepare('SELECT id, parent_id, name, is_container FROM things ORDER BY name COLLATE NOCASE').all().map((r) => ({ ...r, is_container: !!r.is_container })) }));
-route('GET', '/api/boxes/numbers', USER, () => boxes.boxNumbers(db.prepare('SELECT id, name, is_container FROM things WHERE is_container = 1').all()));
+route('GET', '/api/boxes/numbers', USER, () => boxes.boxNumbers(db.prepare(`SELECT c.id, c.name, c.is_container, c.parent_id, p.name AS parent_name,
+  (SELECT COUNT(*) FROM things k WHERE k.parent_id = c.id) AS children,
+  (SELECT i.id FROM images i WHERE i.thing_id = c.id ORDER BY i.position, i.id LIMIT 1) AS image_id
+  FROM things c LEFT JOIN things p ON p.id = c.parent_id WHERE c.is_container = 1`).all()));
 route('GET', '/api/things/:id', USER, ({ params }) => ({ thing: getThing(Number(params.id)) }));
 route('POST', '/api/things', USER, async ({ req, user }) => {
   const id = createThing(user, await readJson(req));

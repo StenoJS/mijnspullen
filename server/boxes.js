@@ -153,11 +153,27 @@ function boxNumbers(things) {
     (byNum.get(n) || byNum.set(n, []).get(n)).push({ id: t.id, name: t.name });
   }
   const used = [...byNum.keys()].sort((a, b) => a - b);
-  if (!used.length) return { used: [], free: [], next: 1, doubles: [], boxes: {} };
+  const empty = emptyBoxes(things);
+  if (!used.length) return { used: [], free: [], next: 1, doubles: [], boxes: {}, empty };
   const free = []; // reeksen [van, tot]
   for (let i = 1; i < used.length; i++) if (used[i] - used[i - 1] > 1) free.push([used[i - 1] + 1, used[i] - 1]);
   const doubles = used.filter((n) => byNum.get(n).length > 1);
-  return { used, free, next: used[used.length - 1] + 1, doubles, boxes: Object.fromEntries(byNum) };
+  return { used, free, next: used[used.length - 1] + 1, doubles, boxes: Object.fromEntries(byNum), empty };
 }
 
-module.exports = { readSheet, toBoxRows, cellToItems, plan, boxNumber, boxNumbers };
+// Lege genummerde dozen (geen inhoud meer): die kun je hergebruiken voordat je een nieuw nummer neemt. Dozen op een
+// plek met "opgevouwen" of "lege dozen" in de naam komen eerst, daarna op nummer. Alleen als de telling meegegeven is.
+const FOLDED = /opgevouwen|platgevouwen|lege\s*doze/i;
+function emptyBoxes(things) {
+  const out = [];
+  for (const t of things) {
+    if (!t.is_container || t.children == null || Number(t.children) > 0) continue;
+    const n = boxNumber(t.name);
+    if (n == null || n < 1) continue;
+    out.push({ id: t.id, name: t.name, number: n, parent_id: t.parent_id ?? null, where: t.parent_name || null,
+      folded: FOLDED.test(t.parent_name || ''), image_id: t.image_id ?? null });
+  }
+  return out.sort((a, b) => (b.folded - a.folded) || (a.number - b.number));
+}
+
+module.exports = { readSheet, toBoxRows, cellToItems, plan, boxNumber, boxNumbers, emptyBoxes };

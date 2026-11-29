@@ -2,6 +2,17 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.4.0 — lege dozen hergebruiken (2026-11-29)
+
+- **Lege dozen eerst.** Bij een nieuwe container (en bij *Foto van een open doos*) zie je naast de vrije nummers ook de
+  genummerde dozen die leeg zijn, met hun foto. Dozen op een plek met *opgevouwen* of *lege dozen* in de naam staan
+  vooraan. Tik op zo'n doos om hem te hergebruiken in plaats van een nieuw nummer te nemen: hij verhuist naar de plek
+  waar je nu bent en nummer, foto en label blijven kloppen. Bij *Foto van een open doos* komt de inhoud in die doos.
+- **Labels van een selectie printen.** In selectiemodus staat een knop *Labels*: je krijgt het printscherm met alleen
+  de labels van wat je geselecteerd hebt.
+- Typ je een nummer van een doos die al bestaat maar leeg is, dan kun je hem meteen hergebruiken.
+- Een doos telt als leeg als er niets meer in zit (ook geen andere container). Geen databasewijziging.
+
 ## 1.3.1 — "Nieuw" en staat Lege doos (2026-11-29)
 
 - **Badge heet nu "Nieuw"** in plaats van het Engelse "NIB".

@@ -198,6 +198,10 @@ function bulkBar(redraw) {
     h('button', { class: 'btn sm', onclick: async () => { const r = await pickLocation(null, null, true); if (r) run({ action: 'move', parent_id: r.id }, (n) => `${n} verplaatst`); } }, icon('move'), 'Verplaatsen'),
     h('button', { class: 'btn sm', onclick: async () => { const t = await pickTag(); if (t) run({ action: t.remove ? 'untag' : 'tag', tag_id: t.id }, (n) => `Tag ${t.remove ? 'weggehaald bij' : 'gezet op'} ${n}`); } }, icon('tag'), 'Tag'),
     h('button', { class: 'btn sm', onclick: () => run({ action: 'list', value: true }, (n) => `${n} op de lijst`) }, icon('cart'), 'Op lijst'),
+    h('button', { class: 'btn sm', onclick: () => {
+      if (!sel.ids.size) { toast('Selecteer eerst iets', true); return; }
+      const ids = [...sel.ids].join(','); sel.on = false; sel.ids.clear(); location.hash = `#/labels/0?ids=${ids}`;
+    } }, icon('qr'), 'Labels'),
     h('button', { class: 'btn sm', onclick: async () => { const c = await pickCondition(); if (c !== undefined) run({ action: 'condition', value: c }, (n) => `Staat ${c ? `"${condName(c)}"` : 'leeggemaakt'} bij ${n} item${n === 1 ? '' : 's'}`); } }, 'Staat'),
     h('button', { class: 'btn sm danger', onclick: async () => {
       if (!sel.ids.size) return;
@@ -769,7 +773,7 @@ async function splitDialog(t) {
 const BOX_RE = /^\s*(?:(?:doos|box)\s*#?\s*(\d{1,5})(?!\d)|#?\s*(\d{1,5})\s*$)/i;
 const boxNum = (name) => { const m = String(name || '').match(BOX_RE); return m ? Number(m[1] || m[2]) : null; };
 const rangeText = ([a, b]) => (a === b ? `${a}` : b === a + 1 ? `${a}, ${b}` : `${a}–${b}`);
-function boxNumsView(nums, name, pick) {
+function boxNumsView(nums, name, pick, reuse) {
   if (!nums) return null;
   const typed = boxNum(name);
   const taken = typed && nums.boxes[Number(typed)];
@@ -777,14 +781,36 @@ function boxNumsView(nums, name, pick) {
   for (const [a, b] of nums.free) for (let n = a; n <= b && free.length < 8; n++) free.push(n);
   const nFree = nums.free.reduce((s, [a, b]) => s + b - a + 1, 0);
   const chip = (n, lbl) => h('button', { type: 'button', class: 'chip sm' + (Number(typed) === n ? ' on' : ''), onclick: () => pick(n) }, lbl || `Doos ${n}`);
+  // Lege dozen (bijv. opgevouwen bewaard): eerst die hergebruiken, dan blijven nummer, foto en label kloppen.
+  const empty = reuse ? (nums.empty || []) : [];
+  const typedEmpty = taken && empty.find((b) => b.number === Number(typed));
+  const reuseChip = (b) => h('button', { type: 'button', class: 'chip sm reuse', title: b.where ? `Staat in ${b.where}` : 'Op het hoofdniveau', onclick: () => reuse(b) },
+    b.image_id ? h('img', { src: `/api/images/${b.image_id}?thumb=1`, alt: '', loading: 'lazy' }) : icon('folder'), b.name);
   return [
-    taken && h('div', { class: 'box-taken', role: 'status' }, `Doos ${Number(typed)} bestaat al${taken.length > 1 ? ` (${taken.length}×)` : ''}. Kies een vrij nummer:`),
+    taken && h('div', { class: 'box-taken', role: 'status' }, typedEmpty
+      ? [`${typedEmpty.name} bestaat al en is leeg. `, h('button', { type: 'button', class: 'btn sm', onclick: () => reuse(typedEmpty) }, 'Hergebruiken')]
+      : `Doos ${Number(typed)} bestaat al${taken.length > 1 ? ` (${taken.length}×)` : ''}. Kies een vrij nummer:`),
+    empty.length ? h('div', { class: 'meta' }, `Lege dozen (${empty.length})${empty.some((b) => b.folded) ? `, opgevouwen eerst` : ''}. Tik om er een te hergebruiken:`) : null,
+    empty.length ? h('div', { class: 'chips' }, ...empty.slice(0, 8).map(reuseChip), empty.length > 8 ? h('span', { class: 'meta' }, `+${empty.length - 8}`) : null) : null,
     h('div', { class: 'meta' }, nums.used.length
       ? `Doosnummers in gebruik: ${nums.used[0]}–${nums.used[nums.used.length - 1]} (${nums.used.length} nummers). ` + (nFree ? `Vrij: ${nums.free.map(rangeText).join(', ')}.` : 'Geen gaten in de reeks.')
       : 'Nog geen genummerde dozen.'),
     h('div', { class: 'chips' }, chip(nums.next, `Doos ${nums.next} (volgende)`), ...free.map((n) => chip(n))),
     nums.doubles.length ? h('div', { class: 'meta' }, `Let op, dubbel in gebruik: ${nums.doubles.map((n) => `Doos ${n}`).join(', ')}.`) : null,
   ];
+}
+
+// Lege doos hergebruiken: naar de gekozen plek verplaatsen (als hij daar nog niet staat). Geeft true als het gelukt is.
+async function reuseBox(b, parentId, parentName) {
+  const to = parentId || null;
+  const move = (b.parent_id || null) !== to && b.id !== to;
+  if (!await confirmDialog(`${b.name} hergebruiken?`, move
+    ? `De doos staat nu in ${b.where || 'het hoofdniveau'} en gaat naar ${parentName || 'het hoofdniveau'}. Nummer, foto en label blijven hetzelfde.`
+    : 'Nummer, foto en label blijven hetzelfde.')) return false;
+  try {
+    if (move) await api('PATCH', `/api/things/${b.id}`, { parent_id: to });
+    return true;
+  } catch (ex) { toast(ex.message, true); return false; }
 }
 
 // ============ item bekijken/bewerken ============
@@ -855,7 +881,12 @@ async function viewThing(id, q, token) {
     if (!isNew || !f.is_container) { boxHint.replaceChildren(); return; }
     if (!boxNums) { try { boxNums = await api('GET', '/api/boxes/numbers'); } catch { return; } }
     if (!f.is_container) return;
-    boxHint.replaceChildren(...flat(boxNumsView(boxNums, f.name, (n) => { f.name = `Doos ${n}`; nameI.value = f.name; dirty = true; drawBoxHint(); })));
+    boxHint.replaceChildren(...flat(boxNumsView(boxNums, f.name, (n) => { f.name = `Doos ${n}`; nameI.value = f.name; dirty = true; drawBoxHint(); },
+      async (b) => {
+        const where = f.path.length ? f.path[f.path.length - 1].name : null;
+        if (!await reuseBox(b, f.parent_id, where)) return;
+        dirty = false; toast(`${b.name} hergebruikt`); goTo(`#/c/${b.id}`);
+      })));
   };
   nameI.addEventListener('input', () => { if (boxNums) drawBoxHint(); });
 
@@ -1184,10 +1215,14 @@ async function contentsDialog(file, parentId) {
       const nameI = h('input', { value: r.container.name, maxlength: 200, 'aria-label': 'Naam van de container' });
       const descI = h('input', { value: r.container.description, maxlength: 2000, placeholder: 'optioneel', 'aria-label': 'Omschrijving' });
       const numBox = h('div', { class: 'box-nums' });
-      const drawNums = (nums) => numBox.replaceChildren(...flat(boxNumsView(nums, nameI.value, (n) => { nameI.value = `Doos ${n}`; drawNums(nums); })));
-      api('GET', '/api/boxes/numbers').then((nums) => { drawNums(nums); nameI.addEventListener('input', () => drawNums(nums)); }).catch(() => {});
+      // Een lege doos hergebruiken: de inhoud komt in die doos, die eerst naar de huidige plek verhuist.
+      let reused = null;
+      const reuseNote = h('p', { class: 'meta', style: 'margin:0' });
+      const drawNums = (nums) => numBox.replaceChildren(...flat(boxNumsView(nums, nameI.value, (n) => { reused = null; nameI.value = `Doos ${n}`; reuseNote.textContent = ''; drawNums(nums); },
+        (b) => { reused = b; nameI.value = b.name; reuseNote.textContent = `${b.name} wordt hergebruikt${(b.parent_id || null) !== (parentId || null) ? ` en verhuist van ${b.where || 'hoofdniveau'} naar ${parentName || 'hoofdniveau'}` : ''}.`; drawNums(nums); })));
+      api('GET', '/api/boxes/numbers').then((nums) => { drawNums(nums); nameI.addEventListener('input', () => { if (reused && nameI.value.trim() !== reused.name) { reused = null; reuseNote.textContent = ''; } drawNums(nums); }); }).catch(() => {});
       const newBox = h('div', {}, h('div', { class: 'field' }, h('label', {}, 'Naam van de doos / la'), nameI, numBox), h('div', { class: 'field' }, h('label', {}, 'Omschrijving'), descI),
-        h('p', { class: 'meta', style: 'margin:0' }, `Komt in: ${parentName || 'Hoofdniveau'}`));
+        h('p', { class: 'meta', style: 'margin:0' }, `Komt in: ${parentName || 'Hoofdniveau'}`), reuseNote);
       const modeSeg = parentName && h('div', { class: 'seg' }, ...[['new', 'Nieuwe container'], ['here', `Direct in ${parentName}`]].map(([k, lbl], i) =>
         h('button', { type: 'button', class: i === 0 ? 'on' : '', onclick: (e) => { mode = k; [...e.target.parentElement.children].forEach((b) => b.classList.toggle('on', b === e.target)); newBox.style.display = k === 'new' ? '' : 'none'; } }, lbl)));
       const list = h('div', { class: 'box-items' });
@@ -1204,7 +1239,11 @@ async function contentsDialog(file, parentId) {
         saveBtn.disabled = true;
         try {
           let target = parentId || null;
-          if (mode === 'new') {
+          if (mode === 'new' && reused) {
+            if ((reused.parent_id || null) !== (parentId || null)) await api('PATCH', `/api/things/${reused.id}`, { parent_id: parentId || null });
+            target = reused.id;
+            await uploadPhoto(reused.id, file).catch(() => {}); // komt achter de bestaande foto van de doos
+          } else if (mode === 'new') {
             const c = (await api('POST', '/api/things', { name: nameI.value.trim() || 'Doos', description: descI.value.trim(), is_container: true, parent_id: parentId || null })).thing;
             target = c.id;
             await uploadPhoto(c.id, file).catch(() => {});
@@ -1495,7 +1534,9 @@ function label(n) {
 }
 
 async function viewLabels(id, q, token) {
-  const opts = { items: q.items === '1', size: q.size || 'm', only: q.only === '1' };
+  // ids: alleen deze (uit de selectiebalk), in de volgorde van de lijst.
+  const ids = String(q.ids || '').split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  const opts = { items: q.items === '1', size: q.size || 'm', only: q.only === '1', ids: ids.length ? ids.join(',') : '' };
   const load = async () => {
     let list;
     if (opts.only && id) list = [(await api('GET', `/api/things/${id}`)).thing];
@@ -1506,20 +1547,23 @@ async function viewLabels(id, q, token) {
       const byId = new Map(nodes.map((n) => [n.id, n]));
       list = [];
       const walk = (pid) => (kids.get(pid) || []).forEach((n) => { if (n.is_container || opts.items) list.push(n); walk(n.id); });
-      if (id && byId.get(id)) list.push(byId.get(id));
-      walk(id || 0);
+      if (ids.length) list = ids.map((x) => byId.get(x)).filter(Boolean);
+      else {
+        if (id && byId.get(id)) list.push(byId.get(id));
+        walk(id || 0);
+      }
       const names = new Map(nodes.map((n) => [n.id, n]));
       for (const n of list) { const p = []; let c = names.get(n.parent_id); while (c && p.length < 20) { p.unshift(c.name); c = names.get(c.parent_id); } n.where = p.join(' › '); }
     }
     if (stale(token)) return;
     const main = shell('Labels', { back: id ? `#/c/${id}` : '#/', tab: 'home', actions: h('button', { class: 'btn icon ghost', 'aria-label': 'Printen', onclick: () => window.print() }, icon('print')) });
-    const setQ = (k, v) => { const p = new URLSearchParams({ ...(opts.items ? { items: '1' } : {}), size: opts.size, ...(opts.only ? { only: '1' } : {}) }); p.set(k, v); if (!v) p.delete(k); location.hash = `#/labels/${id || 0}?${p}`; };
+    const setQ = (k, v) => { const p = new URLSearchParams({ ...(opts.items ? { items: '1' } : {}), size: opts.size, ...(opts.only ? { only: '1' } : {}), ...(opts.ids ? { ids: opts.ids } : {}) }); p.set(k, v); if (!v) p.delete(k); location.hash = `#/labels/${id || 0}?${p}`; };
     main.append(
       h('div', { class: 'card noprint' },
         h('p', { style: 'margin:0 0 10px' }, `${list.length} label${list.length === 1 ? '' : 's'}. Print op stickervel of gewoon papier en knip uit. Scannen opent meteen de juiste plek.`),
         h('div', { class: 'chips', style: 'margin:0' },
           [['s', 'Klein'], ['m', 'Middel'], ['l', 'Groot']].map(([k, l]) => h('button', { class: 'chip' + (opts.size === k ? ' on' : ''), onclick: () => setQ('size', k) }, l)),
-          !opts.only && h('button', { class: 'chip' + (opts.items ? ' on' : ''), onclick: () => setQ('items', opts.items ? '' : '1') }, 'Ook items'),
+          !opts.only && !opts.ids && h('button', { class: 'chip' + (opts.items ? ' on' : ''), onclick: () => setQ('items', opts.items ? '' : '1') }, 'Ook items'),
           h('button', { class: 'chip on', onclick: () => window.print() }, icon('print'), 'Printen'))),
       list.length ? h('div', { class: `labels size-${opts.size}` }, list.map((n) => label(n)))
         : h('div', { class: 'empty' }, 'Geen containers om een label voor te maken.'));
