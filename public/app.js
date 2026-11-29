@@ -236,7 +236,7 @@ function thingRow(t, { showPath } = {}) {
   const thumb = h('div', { class: 'thumb' }, t.cover_image_id ? h('img', { src: `/api/images/${t.cover_image_id}?thumb=1`, loading: 'lazy', alt: '' }) : icon(t.is_container ? 'folder' : 'box'));
   let sub = '';
   if (showPath && t.path.length) sub = t.path.map((p) => p.name).join(' › ');
-  else if (t.is_container) sub = t.child_count === 1 ? '1 item' : `${t.child_count} items`;
+  else if (t.is_container) { const n = t.item_total ?? t.child_count; sub = n === 1 ? '1 item' : `${num(n)} items`; }
   else if (t.description) sub = t.description;
   const row = h('div', { class: 'row' + (t.is_container ? ' container' : '') + (sel.on && sel.ids.has(t.id) ? ' picked' : ''), role: 'link', tabindex: '0', onclick: go, onkeydown: (e) => { if (e.key === 'Enter') go(); } },
     sel.on && h('span', { class: 'pickbox' }, icon('check')),
@@ -368,8 +368,8 @@ function swipeRow(t, row, out) {
     } catch (ex) { toast(ex.message, true); }
   }
   async function remove() {
-    const kids = t.child_count;
-    if (t.is_container && kids && !await confirmDialog(`"${t.name}" verwijderen?`, `Alles wat erin zit gaat mee (${kids} item${kids === 1 ? '' : 's'} direct erin, plus alles daaronder). Je kunt het 30 dagen terugzetten vanuit de prullenbak.`)) return;
+    const kids = t.child_count, total = t.item_total ?? kids;
+    if (t.is_container && kids && !await confirmDialog(`"${t.name}" verwijderen?`, `Alles wat erin zit gaat mee (${num(total)} item${total === 1 ? '' : 's'} direct erin, plus alles daaronder). Je kunt het 30 dagen terugzetten vanuit de prullenbak.`)) return;
     try {
       const r = await api('DELETE', `/api/things/${t.id}`);
       wrap.classList.add('gone');
@@ -982,8 +982,8 @@ async function viewThing(id, q, token) {
     err,
     h('div', { class: 'actions' }, saveBtn,
       !isNew && h('button', { class: 'btn danger', type: 'button', onclick: async () => {
-        const kids = t.child_count;
-        if (!await confirmDialog(`"${t.name}" verwijderen?`, kids ? `Alles wat erin zit gaat mee (${kids} item${kids === 1 ? '' : 's'} direct erin, plus alles daaronder). Je kunt het 30 dagen terugzetten vanuit de prullenbak.` : 'Je kunt het 30 dagen terugzetten vanuit de prullenbak (Meer → Prullenbak).')) return;
+        const kids = t.child_count, total = t.item_total ?? kids;
+        if (!await confirmDialog(`"${t.name}" verwijderen?`, kids ? `Alles wat erin zit gaat mee (${num(total)} item${total === 1 ? '' : 's'} direct erin, plus alles daaronder). Je kunt het 30 dagen terugzetten vanuit de prullenbak.` : 'Je kunt het 30 dagen terugzetten vanuit de prullenbak (Meer → Prullenbak).')) return;
         try {
           const r = await api('DELETE', `/api/things/${id}`);
           toast(`"${t.name}" naar de prullenbak`, false, { label: 'Ongedaan maken', fn: async () => { try { const x = await api('POST', `/api/trash/${r.trash_id}/restore`); toast('Teruggezet'); location.hash = x.thing.is_container ? `#/c/${x.thing.id}` : `#/t/${x.thing.id}`; } catch (ex) { toast(ex.message, true); } } });

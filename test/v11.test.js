@@ -54,3 +54,22 @@ test('API geeft vrije doosnummers', async () => {
   assert.deepStrictEqual(r.body.free, [[3, 4]]);
   assert.strictEqual(r.body.next, 6);
 });
+
+test('aantal items in een doos telt de aantallen op', async () => {
+  let cookie = '';
+  const a = async (method, url, body) => {
+    const res = await fetch(base + url, { method, headers: { 'x-requested-with': 'mijn-spullen', ...(cookie ? { cookie } : {}), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const sc = res.headers.get('set-cookie'); if (sc) cookie = sc.split(';')[0];
+    return { status: res.status, body: await res.json() };
+  };
+  await a('POST', '/api/login', { username: 'steno', password: 'langgenoeg1' });
+  const doos = (await a('POST', '/api/things', { name: 'Doos 222', is_container: true })).body.thing;
+  await a('POST', '/api/things', { name: 'Up!', quantity: 2, parent_id: doos.id });
+  await a('POST', '/api/things', { name: 'Cars', quantity: 1, parent_id: doos.id });
+  await a('POST', '/api/things', { name: 'Zakje', is_container: true, parent_id: doos.id });
+  const t = (await a('GET', `/api/things/${doos.id}`)).body.thing;
+  assert.strictEqual(t.child_count, 3);
+  assert.strictEqual(t.item_total, 4); // 2x Up! + Cars + het zakje
+  const row = (await a('GET', '/api/things?parent=root')).body.things.find((x) => x.id === doos.id);
+  assert.strictEqual(row.item_total, 4);
+});

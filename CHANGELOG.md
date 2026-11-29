@@ -12,6 +12,8 @@ Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat i
 - **Doos-labels met groot nummer.** Een label voor een doos met een nummer (*Doos 104*) toont nu het nummer groot,
   zodat je het van een afstand leest, met de QR-code klein in de hoek. Andere labels blijven zoals ze waren. Wil je
   ook NFC, plak dan een NFC-tag achter het label en koppel hem aan de doos.
+- **Bugfix: aantal items in een doos.** Een doos telde de verschillende items, niet hoeveel het er samen zijn. Doos 222
+  met 2x *Up!* toonde 12 items, nu 13. Een container in de doos telt als 1.
 
 ## 1.0.0 — eerste release (2026-11-29)
 
