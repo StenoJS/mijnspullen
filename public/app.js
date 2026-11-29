@@ -473,19 +473,22 @@ function addDialog(parent) {
 }
 
 // ============ zoeken ============
-// Tagfilter: de actieve tag, de 3 meest gebruikte hoofdtags en "Alle tags…" met zoeken (geen muur van chips).
+// Tagfilter: de gekozen tags (elk met ×), de 3 meest gebruikte hoofdtags om toe te voegen en "Tags…" met de
+// doorzoekbare kiezer, waarin je meerdere tags aanvinkt. Bij 2+ tags: "Alle tags" (EN, standaard) of "Eén van" (OF).
 function tagFilterChips(state, chip, redraw) {
-  const active = state.tag ? tagById(Number(state.tag)) : null;
-  const top = S.tags.filter((t) => !t.parent_id).sort((a, b) => (b.use_count || 0) - (a.use_count || 0)).slice(0, 3).filter((t) => !active || t.id !== active.id);
+  const active = state.tags.map(Number).map(tagById).filter(Boolean);
+  const isOn = (id) => active.some((t) => t.id === id);
+  const top = S.tags.filter((t) => !t.parent_id && !isOn(t.id)).sort((a, b) => (b.use_count || 0) - (a.use_count || 0)).slice(0, 3);
   return [
-    active && h('button', { class: 'chip on', title: 'Filter weghalen', onclick: () => { state.tag = ''; redraw(); } }, h('span', { class: 'dot', style: `background:${active.color}` }), tagPath(active), ' ×'),
-    top.map((t) => chip(t.name, false, () => { state.tag = String(t.id); }, t.color)),
-    S.tags.length > top.length + (active ? 1 : 0) && h('button', { class: 'chip', onclick: async () => { const t = await tagPicker({ multi: false, title: 'Filter op tag' }); if (t) { state.tag = String(t.id); redraw(); } } }, icon('tag'), 'Alle tags…'),
+    active.map((t) => h('button', { class: 'chip on', title: 'Tag uit het filter halen', onclick: () => { state.tags = state.tags.filter((x) => Number(x) !== t.id); redraw(); } }, h('span', { class: 'dot', style: `background:${t.color}` }), tagPath(t), ' ×')),
+    active.length > 1 && chip(state.tagmode === 'any' ? 'Eén van deze tags' : 'Alle tags samen', false, () => { state.tagmode = state.tagmode === 'any' ? '' : 'any'; }),
+    top.map((t) => chip(active.length ? '+ ' + t.name : t.name, false, () => { state.tags = [...state.tags, String(t.id)]; }, t.color)),
+    S.tags.length > top.length + active.length && h('button', { class: 'chip', onclick: async () => { const ids = await tagPicker({ selected: active.map((t) => t.id), title: 'Filter op tags' }); if (ids) { state.tags = ids.map(String); redraw(); } } }, icon('tag'), active.length ? 'Tags…' : 'Alle tags…'),
   ];
 }
 
 async function viewSearch(q, token) {
-  const state = { q: q.q || '', low: q.low === '1', expiring: q.expiring || '', favourite: q.favourite === '1', tag: q.tag || '', lent: q.lent === '1' };
+  const state = { q: q.q || '', low: q.low === '1', expiring: q.expiring || '', favourite: q.favourite === '1', tags: (q.tag || '').split(',').filter(Boolean), tagmode: q.tagmode === 'any' ? 'any' : '', lent: q.lent === '1' };
   const barBox = h('div');
   const redraw = () => { sb.classList.toggle('primary', sel.on); barBox.replaceChildren(...flat(bulkBar(redraw))); run().catch(() => {}); };
   const sb = h('button', { class: 'btn icon ghost', 'aria-label': 'Selecteren', title: 'Meerdere selecteren', onclick: () => { sel.on = !sel.on; sel.ids.clear(); redraw(); } }, icon('select'));
@@ -500,7 +503,8 @@ async function viewSearch(q, token) {
     if (state.low) p.set('low', '1');
     if (state.expiring) p.set('expiring', state.expiring);
     if (state.favourite) p.set('favourite', '1');
-    if (state.tag) p.set('tag', state.tag);
+    if (state.tags.length) p.set('tag', state.tags.join(','));
+    if (state.tags.length > 1 && state.tagmode) p.set('tagmode', state.tagmode);
     if (state.lent) p.set('lent', '1');
     history.replaceState(null, '', '#/search' + (p.toString() ? '?' + p : ''));
     navStack[navStack.length - 1] = here();
