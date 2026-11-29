@@ -32,9 +32,9 @@ wijzigingen van anderen verschijnen meteen. Open de app op https://spullen.steno
   Het deel dat je meeneemt krijgt dezelfde **staat**, maar die kun je in hetzelfde scherm meteen aanpassen: heb je
   2 sealed sets en open je er 1, kies dan *Geopend*. Een item met een andere staat telt dan apart, ook als er op de
   nieuwe plek al een gelijknamig item ligt.
-- **Staat**: bij een item kies je *Nieuw in doos*, *Geopend*, *Gebouwd* of *Los/incompleet*. Tik nog eens op de
+- **Staat**: bij een item kies je *Nieuw in doos*, *Geopend*, *Gebouwd*, *Los/incompleet* of *Lege doos* (alleen de doos, zonder inhoud). Tik nog eens op de
   gekozen staat om hem weer leeg (onbekend) te maken. Items die nieuw in doos zijn krijgen in de lijst een groen
-  badge **NIB**. Voor veel items tegelijk: selecteren en *Staat*. Containers hebben geen staat.
+  badge **Nieuw**. Voor veel items tegelijk: selecteren en *Staat*. Containers hebben geen staat.
   Neem je ze allemaal mee, gebruik dan gewoon *Locatie*.
 - **Favorieten**: de ster bij een item. De ster in de bovenbalk toont alleen favorieten op de huidige plek en eronder.
 - Bewerkt iemand anders hetzelfde item op hetzelfde moment, dan waarschuwt de app in plaats van stilletjes te overschrijven.
@@ -68,7 +68,7 @@ Tags zijn labels zoals *Kerst*, *Lego* of *Keuken*. Een tag kan subtags hebben (
 
 Het zoekveld op het startscherm zoekt al tijdens het typen in naam, omschrijving, notities, barcode en tagnamen.
 **Zoeken** heeft daarnaast filters: bijna op, verloopt binnenkort, favoriet, uitgeleend, staat (nieuw in doos,
-geopend, gebouwd, los/incompleet; meerdere tegelijk geeft alles met één van die staten) en per tag.
+geopend, gebouwd, los/incompleet, lege doos; meerdere tegelijk geeft alles met één van die staten) en per tag.
 Onder elk resultaat staat waar het ligt. Is de regel te lang, dan wordt het begin ingekort en blijft de plek
 zelf (bijvoorbeeld **Doos 126**) altijd heel en vet zichtbaar: *Opslagr… › **Doos 126***. Op de computer zie je
 het volledige pad als je er met de muis op gaat staan.

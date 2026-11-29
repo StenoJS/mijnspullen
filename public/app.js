@@ -225,7 +225,7 @@ async function pickTag() {
 
 // ============ rijen ============
 // Staat van een item (leeg = onbekend). Volgorde = volgorde van de keuzes.
-const CONDITIONS = [['nib', 'Nieuw in doos'], ['opened', 'Geopend'], ['built', 'Gebouwd'], ['loose', 'Los/incompleet']];
+const CONDITIONS = [['nib', 'Nieuw in doos'], ['opened', 'Geopend'], ['built', 'Gebouwd'], ['loose', 'Los/incompleet'], ['empty', 'Lege doos']];
 const condName = (c) => (CONDITIONS.find(([k]) => k === c) || [])[1] || '';
 // Tikbare keuzes; nog eens tikken op de gekozen staat maakt hem weer onbekend.
 function condChips(value, onPick) {
@@ -239,7 +239,7 @@ function condChips(value, onPick) {
 }
 function badgesFor(t) {
   const b = [];
-  if (t.condition === 'nib') b.push(h('span', { class: 'badge nib', title: 'Nieuw in doos' }, 'NIB'));
+  if (t.condition === 'nib') b.push(h('span', { class: 'badge nib', title: 'Nieuw in doos' }, 'Nieuw'));
   if (t.lent_to) b.push(h('span', { class: 'badge lent' }, `Bij ${t.lent_to}`));
   if (!t.is_container && t.min_quantity != null && t.quantity <= t.min_quantity) b.push(h('span', { class: 'badge low' }, 'Bijna op'));
   const d = daysUntil(t.expires_on);

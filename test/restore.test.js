@@ -80,7 +80,7 @@ test('los .db-bestand: controleren, terugzetten en opstarten', async () => {
   const file = jobs.backupFile(name);
   const check = checkBackup(file);
   assert.equal(check.ok, true);
-  assert.equal(check.schema_version, 6);
+  assert.equal(check.schema_version, 7);
   assert.deepEqual([check.containers, check.items, check.tags, check.images, check.trash, check.admins], [1, 1, 1, 1, 1, 1]);
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-restore-db-'));

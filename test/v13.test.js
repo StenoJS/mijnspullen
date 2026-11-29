@@ -93,3 +93,40 @@ test('export.csv heeft een kolom staat', async () => {
   assert.ok(txt.split('\r\n')[0].endsWith(',staat'));
   assert.ok(txt.includes('Nieuw in doos'));
 });
+
+test('1.3.1: bij de update krijgen items met tag Lege doos die staat, alleen als hij nog leeg was', () => {
+  const { openDb } = require('../server/db.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-v131-'));
+  let db = openDb(dir);
+  const at = new Date().toISOString();
+  db.prepare("INSERT INTO users(id,username,display_name,password_hash,created_at) VALUES(1,'s','S','x',?)").run(at);
+  db.prepare("INSERT INTO tags(id,name,color) VALUES(6,'Lege doos','#64748b'),(7,'Lego','#ff0000')").run();
+  const ins = db.prepare('INSERT INTO things(id,parent_id,is_container,name,condition,created_by,updated_by,created_at,updated_at) VALUES(?,NULL,?,?,?,1,1,?,?)');
+  ins.run(1, 0, 'Doos Jazz Club', null, at, at);
+  ins.run(2, 0, 'Doos Treinset', 'built', at, at);
+  ins.run(3, 0, 'Gewone set', null, at, at);
+  ins.run(4, 1, 'Opbergdoos', null, at, at);
+  db.prepare('INSERT INTO thing_tags(thing_id,tag_id) VALUES(1,6),(2,6),(3,7),(4,6)').run();
+  db.prepare("UPDATE meta SET value='6' WHERE key='schema_version'").run();
+  db.close();
+  db = openDb(dir);
+  const cond = Object.fromEntries(db.prepare('SELECT id, condition FROM things').all().map((r) => [r.id, r.condition]));
+  assert.deepStrictEqual(cond, { 1: 'empty', 2: 'built', 3: null, 4: null });
+  assert.strictEqual(db.prepare('SELECT COUNT(*) c FROM thing_tags WHERE tag_id = 6').get().c, 3, 'tag blijft staan');
+  const act = db.prepare('SELECT thing_id, summary FROM activity').all();
+  assert.strictEqual(act.length, 1);
+  assert.strictEqual(act[0].thing_id, 1);
+  assert.match(act[0].summary, /Lege doos/);
+  // Nog een keer openen doet niets meer.
+  db.close();
+  db = openDb(dir);
+  assert.strictEqual(db.prepare('SELECT COUNT(*) c FROM activity').get().c, 1);
+  db.close();
+});
+
+test('staat Lege doos is te kiezen en te filteren', async () => {
+  const t = (await a('POST', '/api/things', { name: 'Doos zonder set', condition: 'empty' })).body.thing;
+  assert.strictEqual(t.condition, 'empty');
+  const r = (await a('GET', '/api/things?condition=empty')).body.things.map((x) => x.id);
+  assert.deepStrictEqual(r, [t.id]);
+});
