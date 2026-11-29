@@ -574,6 +574,59 @@ route('POST', '/api/things/:id/adjust', USER, async ({ req, params, user }) => {
   jobs.checkLowStock(id);
   return { thing: getThing(id) };
 });
+// Splitsen: een deel van een item naar een andere plek. Het origineel gaat omlaag; op de nieuwe plek komt
+// een kopie (naam, foto's, tags) met dat aantal, of het aantal komt bij een gelijknamig item dat daar al ligt.
+route('POST', '/api/things/:id/split', USER, async ({ req, params, user }) => {
+  const id = Number(params.id);
+  const b = await readJson(req);
+  const r = splitThing(user, id, b);
+  changed(user, 'thing', null, req);
+  jobs.checkLowStock(id);
+  return { thing: getThing(id), target: getThing(r.target_id), merged: r.merged };
+});
+function splitThing(user, id, b) {
+  const cur = db.prepare('SELECT * FROM things WHERE id = ?').get(id);
+  if (!cur) throw new HttpError(404, 'Niet gevonden');
+  if (cur.is_container) throw bad('Een container kun je niet splitsen, alleen verplaatsen');
+  if (b.version != null && Number(b.version) !== cur.version) throw new HttpError(409, 'Iemand anders heeft dit item net gewijzigd', { current: getThing(id) });
+  const qty = numOrNull(b.quantity);
+  if (qty == null || !(qty > 0)) throw bad('Kies hoeveel je meeneemt (meer dan 0)');
+  if (qty >= cur.quantity) throw bad(`Er zijn er ${cur.quantity}. Neem je ze allemaal mee, gebruik dan Locatie om het item te verplaatsen.`);
+  const parent = b.parent_id == null || b.parent_id === '' ? null : Number(b.parent_id);
+  if (parent != null && !db.prepare('SELECT 1 FROM things WHERE id = ? AND is_container = 1').get(parent)) throw bad('Doel bestaat niet of is geen container');
+  if (parent === cur.parent_id) throw bad('Kies een andere plek dan waar het nu ligt');
+  const names = allNames();
+  const where = parent ? `"${names.get(parent).name}"` : 'het hoofdniveau';
+  const left = Math.round((cur.quantity - qty) * 1000) / 1000;
+  const twin = db.prepare(`SELECT * FROM things WHERE ${parent == null ? 'parent_id IS NULL' : 'parent_id = ?'} AND is_container = 0 AND id != ? ORDER BY id`)
+    .all(...(parent == null ? [] : [parent]), id).find((t) => normName(t.name) === normName(cur.name));
+  const imgs = twin ? [] : db.prepare('SELECT * FROM images WHERE thing_id = ? ORDER BY position, id').all(id);
+  const copies = [];
+  let targetId;
+  tx(db, () => {
+    const t = now();
+    db.prepare('UPDATE things SET quantity = ?, version = version + 1, updated_by = ?, updated_at = ? WHERE id = ?').run(left, user.id, t, id);
+    if (twin) {
+      targetId = twin.id;
+      db.prepare('UPDATE things SET quantity = quantity + ?, version = version + 1, updated_by = ?, updated_at = ? WHERE id = ?').run(qty, user.id, t, twin.id);
+      db.prepare('INSERT OR IGNORE INTO thing_tags(thing_id, tag_id) SELECT ?, tag_id FROM thing_tags WHERE thing_id = ?').run(twin.id, id);
+    } else {
+      // Kopie: geen NFC-tag (hoort bij één ding), geen meldgrens, niet uitgeleend en niet op de boodschappenlijst.
+      targetId = Number(db.prepare(`INSERT INTO things(parent_id,is_container,name,description,notes,quantity,min_quantity,barcode,nfc_id,price,expires_on,favourite,created_by,updated_by,created_at,updated_at)
+        VALUES(?,0,?,?,?,?,NULL,?,NULL,?,?,?,?,?,?,?)`).run(parent, cur.name, cur.description, cur.notes, qty, cur.barcode, cur.price, cur.expires_on, cur.favourite, user.id, user.id, t, t).lastInsertRowid);
+      db.prepare('INSERT INTO thing_tags(thing_id, tag_id) SELECT ?, tag_id FROM thing_tags WHERE thing_id = ?').run(targetId, id);
+      const ins = db.prepare('INSERT INTO images(thing_id,mime,ext,has_thumb,position,created_by,created_at) VALUES(?,?,?,?,?,?,?)');
+      for (const im of imgs) copies.push([im, Number(ins.run(targetId, im.mime, im.ext, im.has_thumb, im.position, user.id, t).lastInsertRowid)]);
+    }
+    const msg = `${user.display_name} zette ${num(qty)} van "${cur.name}" over naar ${where}${twin ? ' (bij het item dat daar al lag)' : ''}; hier ${num(cur.quantity)} → ${num(left)}`;
+    logActivity(user, id, 'split', msg);
+  });
+  for (const [im, nid] of copies) for (const suffix of ['', '.thumb']) {
+    try { fs.copyFileSync(path.join(IMG_DIR, `${im.id}${suffix}.${im.ext}`), path.join(IMG_DIR, `${nid}${suffix}.${im.ext}`)); } catch { /* foto ontbreekt */ }
+  }
+  return { target_id: targetId, merged: !!twin };
+}
+
 route('DELETE', '/api/things/:id', USER, ({ req, params, user }) => {
   const trash_id = deleteThing(user, Number(params.id));
   changed(user, 'thing', null, req);

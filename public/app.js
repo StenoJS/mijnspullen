@@ -687,6 +687,45 @@ async function pickLocation(excludeId, currentId, onlyContainers) {
   });
 }
 
+// Deel verplaatsen: je hebt er 2 en neemt er 1 mee. Kies hoeveel en waarheen; het origineel gaat omlaag en op de
+// nieuwe plek komt een kopie (of het aantal komt bij een gelijknamig item dat daar al ligt).
+async function splitDialog(t) {
+  const max = t.quantity;
+  let qty = max >= 2 ? 1 : max / 2, target;
+  const where = h('span', {}, 'Kies een plek…');
+  const info = h('div', { class: 'meta', style: 'margin:0' });
+  const err = h('div', { class: 'error', role: 'alert' });
+  const drawInfo = () => {
+    const left = Math.round((max - qty) * 1000) / 1000;
+    info.textContent = qty > 0 && qty < max ? `Hier blijven er ${num(left)} over.` : `Kies een aantal tussen 0 en ${num(max)}.`;
+  };
+  const qtyI = h('input', { type: 'number', min: '0', max: String(max), step: 'any', inputmode: 'decimal', value: String(qty), oninput: (e) => { qty = Number(String(e.target.value).replace(',', '.')); drawInfo(); } });
+  const locBtn = h('button', { class: 'btn', type: 'button', style: 'justify-content:flex-start;font-weight:500', onclick: async () => {
+    const r = await pickLocation(null, t.parent_id, true);
+    if (!r) return;
+    target = r.id;
+    if (r.id) { const p = (await api('GET', `/api/things/${r.id}`)).thing; where.textContent = [...p.path, p].map((x) => x.name).join(' › '); } else where.textContent = 'Hoofdniveau';
+  } }, icon('move'), where);
+  drawInfo();
+  const res = await openDialog((close) => {
+    const go = async () => {
+      err.textContent = '';
+      if (target === undefined) { err.textContent = 'Kies waar het naartoe gaat.'; return; }
+      try { close(await api('POST', `/api/things/${t.id}/split`, { quantity: qty, parent_id: target, version: t.version })); } catch (ex) { err.textContent = ex.message; }
+    };
+    return h('div', { class: 'dlg' }, h('h2', {}, 'Deel verplaatsen'),
+      h('p', { style: 'margin:0;color:var(--muted)' }, `Je hebt ${num(max)}× "${t.name}". Hoeveel neem je mee, en waarheen?`),
+      h('div', { class: 'field' }, h('label', {}, 'Aantal'), qtyI),
+      h('div', { class: 'field' }, h('span', { class: 'label' }, 'Naar'), locBtn),
+      info, err,
+      h('div', { class: 'dlg-actions' }, h('button', { class: 'btn', onclick: () => close(undefined) }, 'Annuleren'), h('button', { class: 'btn primary', onclick: go }, 'Verplaatsen')));
+  });
+  if (!res) return;
+  const dest = res.target.path.length ? res.target.path[res.target.path.length - 1].name : 'hoofdniveau';
+  toast(`${num(qty)} naar ${dest}${res.merged ? ` (daar nu ${num(res.target.quantity)})` : ''}, hier nog ${num(res.thing.quantity)}`, false, { label: 'Bekijken', fn: () => { location.hash = `#/t/${res.target.id}`; } });
+  route();
+}
+
 // Doosnummers: vrije nummers als tikbare chips, plus waarschuwing als het getypte nummer al bestaat.
 const BOX_RE = /^\s*(?:(?:doos|box)\s*#?\s*(\d{1,5})(?!\d)|#?\s*(\d{1,5})\s*$)/i;
 const boxNum = (name) => { const m = String(name || '').match(BOX_RE); return m ? Number(m[1] || m[2]) : null; };
@@ -981,6 +1020,10 @@ async function viewThing(id, q, token) {
     !isNew && h('div', { class: 'meta' }, `Aangemaakt door ${t.created_by_name || 'onbekend'} op ${fmtDate(t.created_at)}`, h('br'), `Laatst gewijzigd door ${t.updated_by_name || 'onbekend'} op ${fmtDate(t.updated_at)}`, t.expires_on ? h('br') : null, t.expires_on ? expiryText(t.expires_on) : null),
     err,
     h('div', { class: 'actions' }, saveBtn,
+      !isNew && !t.is_container && t.quantity > 1 && h('button', { class: 'btn', type: 'button', onclick: () => {
+        if (dirty) { toast('Sla eerst je wijzigingen op', true); return; }
+        splitDialog(t);
+      } }, icon('move'), 'Deel verplaatsen'),
       !isNew && h('button', { class: 'btn danger', type: 'button', onclick: async () => {
         const kids = t.child_count, total = t.item_total ?? kids;
         if (!await confirmDialog(`"${t.name}" verwijderen?`, kids ? `Alles wat erin zit gaat mee (${num(total)} item${total === 1 ? '' : 's'} direct erin, plus alles daaronder). Je kunt het 30 dagen terugzetten vanuit de prullenbak.` : 'Je kunt het 30 dagen terugzetten vanuit de prullenbak (Meer → Prullenbak).')) return;
