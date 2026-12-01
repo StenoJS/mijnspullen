@@ -2,6 +2,16 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.5.0 — veeg naar rechts om te verplaatsen (2026-12-01)
+
+- **Snel verplaatsen.** Veeg een rij in de lijst naar rechts: er verschijnt een blauwe knop *Verplaatsen*. Tik erop,
+  kies een plek en het item (of de doos met alles erin) gaat erheen. In de melding staat waar het nu ligt, met
+  *Ongedaan maken*. Naar links vegen werkt zoals altijd (*Op 0* en *Verwijderen*).
+- **Meer dan één?** Heb je er bijvoorbeeld 3, dan vraagt de app na het kiezen van de plek of je *Alle 3* meeneemt of
+  *Een deel…*. Een deel opent *Deel verplaatsen* met de gekozen plek al ingevuld.
+- Bugfix: na **−**/**+** in de lijst gaf *Deel verplaatsen* (en nu ook verplaatsen) onterecht een conflictmelding,
+  omdat de lijst de nieuwe versie van het item niet overnam. Geen databasewijziging.
+
 ## 1.4.1 — geen onterecht conflict na een foto (2026-11-29)
 
 - **Foto toevoegen en daarna Opslaan gaf "Conflict: Jeroen heeft dit item zojuist gewijzigd"**, terwijl je dat zelf was.
