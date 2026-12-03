@@ -303,7 +303,7 @@ function thingRow(t, { showPath } = {}) {
     out = h('output', {}, num(t.quantity));
     const adj = (delta) => async (e) => {
       e.stopPropagation();
-      try { const r = await api('POST', `/api/things/${t.id}/adjust`, { delta }); t.quantity = r.thing.quantity; out.textContent = num(r.thing.quantity); }
+      try { const r = await api('POST', `/api/things/${t.id}/adjust`, { delta }); t.quantity = r.thing.quantity; t.version = r.thing.version; out.textContent = num(r.thing.quantity); }
       catch (ex) { toast(ex.message, true); }
     };
     row.append(h('div', { class: 'qty', onclick: (e) => e.stopPropagation() },
@@ -334,6 +334,7 @@ function resultRows(things) {
 }
 
 // Naar links vegen over een rij onthult twee knoppen: "Op 0" (alleen spullen, geen dozen) en "Verwijderen".
+// Naar rechts vegen onthult "Verplaatsen": kies een plek en het item (of de doos met inhoud) gaat erheen.
 // Er staat er altijd maar één open; tikken ergens anders klapt hem weer dicht.
 let closeOpenSwipe = null;
 document.addEventListener('pointerdown', (e) => { if (closeOpenSwipe && !e.target.closest('.swipe.open')) closeOpenSwipe(); }, true);
@@ -342,16 +343,24 @@ function swipeRow(t, row, out) {
   const acts = h('div', { class: 'swipe-acts' },
     !t.is_container && h('button', { class: 'swipe-btn zero', type: 'button', onclick: act(setZero) }, icon('minus'), h('span', {}, 'Op 0')),
     h('button', { class: 'swipe-btn del', type: 'button', onclick: act(remove) }, icon('trash'), h('span', {}, 'Verwijderen')));
-  const wrap = h('div', { class: 'swipe' }, acts, row);
+  const actsL = h('div', { class: 'swipe-acts left' },
+    h('button', { class: 'swipe-btn move', type: 'button', onclick: act(move) }, icon('move'), h('span', {}, 'Verplaatsen')));
+  const wrap = h('div', { class: 'swipe' }, actsL, acts, row);
   const width = () => acts.offsetWidth || 1;
+  const widthL = () => actsL.offsetWidth || 1;
   const setX = (x, animate) => { row.style.transition = animate ? '' : 'none'; row.style.transform = x ? `translateX(${x}px)` : ''; };
+  let side = 0; // -1 = rechterknoppen open (naar links geveegd), 1 = Verplaatsen open (naar rechts geveegd)
+  const offset = (s) => (s < 0 ? -width() : s > 0 ? widthL() : 0);
   function close() {
-    wrap.classList.remove('open', 'moving'); setX(0, true);
+    side = 0; wrap.classList.remove('open', 'moving', 'to-left', 'to-right'); setX(0, true);
     if (closeOpenSwipe === close) closeOpenSwipe = null;
   }
-  function open() {
+  function open(s) {
     if (closeOpenSwipe && closeOpenSwipe !== close) closeOpenSwipe();
-    wrap.classList.add('open'); wrap.classList.remove('moving'); setX(-width(), true);
+    side = s;
+    wrap.classList.add('open'); wrap.classList.remove('moving');
+    wrap.classList.toggle('to-left', s < 0); wrap.classList.toggle('to-right', s > 0);
+    setX(offset(s), true);
     closeOpenSwipe = close;
   }
   let pid = null, x0 = 0, y0 = 0, base = 0, cur = 0, drag = false, decided = false, swallow = false;
@@ -360,7 +369,7 @@ function swipeRow(t, row, out) {
     swallow = false;
     if (sel.on || e.button > 0 || e.target.closest('button')) return;
     pid = e.pointerId; x0 = e.clientX; y0 = e.clientY; drag = false; decided = false;
-    base = cur = wrap.classList.contains('open') ? -width() : 0;
+    base = cur = offset(side);
   });
   row.addEventListener('pointermove', (e) => {
     if (e.pointerId !== pid) return;
@@ -372,7 +381,8 @@ function swipeRow(t, row, out) {
       try { row.setPointerCapture(pid); } catch {}
       wrap.classList.add('moving');
     }
-    cur = Math.min(0, Math.max(-width() - 48, base + dx));
+    cur = Math.min(widthL() + 48, Math.max(-width() - 48, base + dx));
+    wrap.classList.toggle('to-left', cur < 0); wrap.classList.toggle('to-right', cur > 0);
     setX(cur, false);
   });
   const end = (e) => {
@@ -380,9 +390,11 @@ function swipeRow(t, row, out) {
     pid = null;
     if (!drag) return;
     drag = false; swallow = true;
-    if (e.type === 'pointercancel') return base ? open() : close();
-    const w = width();
-    if (base ? cur < -w * 0.65 : cur < -w * 0.35) open(); else close();
+    if (e.type === 'pointercancel') return side ? open(side) : close();
+    const w = width(), wl = widthL();
+    if (side < 0) return cur < -w * 0.65 ? open(-1) : close();
+    if (side > 0) return cur > wl * 0.65 ? open(1) : close();
+    if (cur < -w * 0.35) open(-1); else if (cur > wl * 0.35) open(1); else close();
   };
   row.addEventListener('pointerup', end);
   row.addEventListener('pointercancel', end);
@@ -393,14 +405,40 @@ function swipeRow(t, row, out) {
     if (swallow) swallow = false; else close();
   }, true);
 
+  // Verplaatsen: plek kiezen. Heb je er meer dan één, dan kies je daarna alles of een deel (Deel verplaatsen).
+  async function move() {
+    const r = await pickLocation(t.is_container ? t.id : null, t.parent_id, true);
+    if (!r) return;
+    const to = r.id || null, from = t.parent_id || null;
+    if (to === from) { toast(`"${t.name}" ligt daar al`); return; }
+    if (!t.is_container && t.quantity > 1) {
+      const how = await openDialog((close) => h('div', { class: 'dlg' }, h('h2', {}, 'Hoeveel verplaats je?'),
+        h('p', { style: 'margin:0;color:var(--muted)' }, `Je hebt ${num(t.quantity)}× "${t.name}".`),
+        h('div', { class: 'dlg-actions' }, h('button', { class: 'btn', onclick: () => close(undefined) }, 'Annuleren'),
+          h('button', { class: 'btn', onclick: () => close('part') }, 'Een deel…'),
+          h('button', { class: 'btn primary', onclick: () => close('all') }, `Alle ${num(t.quantity)}`))));
+      if (!how) return;
+      if (how === 'part') { splitDialog(t, to); return; }
+    }
+    try {
+      const x = await api('PATCH', `/api/things/${t.id}`, { parent_id: to, version: t.version });
+      Object.assign(t, x.thing);
+      const dest = x.thing.path.length ? x.thing.path[x.thing.path.length - 1].name : 'hoofdniveau';
+      toast(`"${t.name}" naar ${dest}`, false, { label: 'Ongedaan maken', fn: async () => {
+        try { const y = await api('PATCH', `/api/things/${t.id}`, { parent_id: from }); Object.assign(t, y.thing); toast('Teruggezet'); refresh && refresh(); }
+        catch (ex) { toast(ex.message, true); }
+      } });
+      refresh && refresh();
+    } catch (ex) { toast(ex.message, true); }
+  }
   async function setZero() {
     const old = t.quantity;
     if (!old) { toast(`"${t.name}" staat al op 0`); return; }
     try {
       const r = await api('POST', `/api/things/${t.id}/adjust`, { delta: -old });
-      t.quantity = r.thing.quantity; if (out) out.textContent = num(t.quantity);
+      t.quantity = r.thing.quantity; t.version = r.thing.version; if (out) out.textContent = num(t.quantity);
       toast(`"${t.name}" op 0 gezet`, false, { label: 'Ongedaan maken', fn: async () => {
-        try { const x = await api('POST', `/api/things/${t.id}/adjust`, { delta: old }); t.quantity = x.thing.quantity; if (out) out.textContent = num(t.quantity); refresh && refresh(); }
+        try { const x = await api('POST', `/api/things/${t.id}/adjust`, { delta: old }); t.quantity = x.thing.quantity; t.version = x.thing.version; if (out) out.textContent = num(t.quantity); refresh && refresh(); }
         catch (ex) { toast(ex.message, true); }
       } });
       refresh && refresh();
@@ -692,11 +730,12 @@ async function pickLocation(excludeId, currentId, onlyContainers) {
   nodes.forEach((n) => { const k = n.parent_id || 0; (kids.get(k) || kids.set(k, []).get(k)).push(n); });
   const banned = new Set();
   if (excludeId) { const walk = (i) => { banned.add(i); (kids.get(i) || []).forEach((c) => walk(c.id)); }; walk(excludeId); }
-  // Boom standaard ingeklapt (+ om uit te klappen); de weg naar de huidige plek staat open. Typen filtert.
+  // Boom standaard ingeklapt (+ om uit te klappen); de weg naar de huidige plek en die plek zelf staan open. Typen filtert.
   const shown = (pid) => (kids.get(pid) || []).filter((n) => !banned.has(n.id) && (!onlyContainers || n.is_container));
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const open = new Set();
   for (let c = byId.get(currentId); c && c.parent_id; c = byId.get(c.parent_id)) open.add(c.parent_id);
+  if (byId.has(currentId)) open.add(currentId); // ook wat er op de huidige plek staat (dozen ernaast) meteen zichtbaar
   let filter = '';
   const matches = new Map(); // id → zelf of iets eronder past bij het filter
   const hit = (n) => {
@@ -731,10 +770,14 @@ async function pickLocation(excludeId, currentId, onlyContainers) {
 
 // Deel verplaatsen: je hebt er 2 en neemt er 1 mee. Kies hoeveel en waarheen; het origineel gaat omlaag en op de
 // nieuwe plek komt een kopie (of het aantal komt bij een gelijknamig item dat daar al ligt).
-async function splitDialog(t) {
+async function splitDialog(t, preset) {
   const max = t.quantity;
-  let qty = max >= 2 ? 1 : max / 2, target, cond = t.condition || null;
+  let qty = max >= 2 ? 1 : max / 2, target = preset, cond = t.condition || null;
   const where = h('span', {}, 'Kies een plek…');
+  const showWhere = async (id) => {
+    if (id) { const p = (await api('GET', `/api/things/${id}`)).thing; where.textContent = [...p.path, p].map((x) => x.name).join(' › '); } else where.textContent = 'Hoofdniveau';
+  };
+  if (preset !== undefined) showWhere(preset).catch(() => {});
   const info = h('div', { class: 'meta', style: 'margin:0' });
   const err = h('div', { class: 'error', role: 'alert' });
   const drawInfo = () => {
@@ -746,7 +789,7 @@ async function splitDialog(t) {
     const r = await pickLocation(null, t.parent_id, true);
     if (!r) return;
     target = r.id;
-    if (r.id) { const p = (await api('GET', `/api/things/${r.id}`)).thing; where.textContent = [...p.path, p].map((x) => x.name).join(' › '); } else where.textContent = 'Hoofdniveau';
+    await showWhere(r.id);
   } }, icon('move'), where);
   drawInfo();
   const res = await openDialog((close) => {

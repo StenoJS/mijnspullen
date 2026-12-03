@@ -107,6 +107,9 @@ main { flex: 1; padding: 4px 16px 110px; }
 .swipe-btn svg { width: 20px; height: 20px; }
 .swipe-btn.zero { background: #b26a00; }
 .swipe-btn.del { background: #c0392b; }
+.swipe-btn.move { background: #1f6fd1; width: 96px; }
+.swipe-acts.left { inset: 0 auto 0 0; }
+.swipe.to-right .swipe-acts:not(.left), .swipe.to-left .swipe-acts.left { visibility: hidden; }
 .swipe.gone { opacity: 0; transform: translateX(-30%); pointer-events: none; }
 .empty { text-align: center; color: var(--muted); padding: 40px 16px; }
 .empty .btn { margin-top: 12px; }

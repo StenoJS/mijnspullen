@@ -15,6 +15,7 @@ wijzigingen van anderen verschijnen meteen. Open de app op https://spullen.steno
 | het aantal aanpassen | **−** en **+** in de lijst |
 | een deel ergens anders neerleggen | Open het item → **Deel verplaatsen** |
 | vastleggen of iets nog nieuw in doos is | Open het item → **Staat** → *Nieuw in doos* |
+| iets snel ergens anders neerleggen | Veeg de rij naar rechts: **Verplaatsen** |
 | iets snel op 0 zetten of weggooien | Veeg de rij naar links: **Op 0** of **Verwijderen** |
 | iets terughalen | Tik *Ongedaan maken* in de melding, of *Meer → Prullenbak* (30 dagen) |
 | meerdere dingen tegelijk aanpassen | Houd een rij lang ingedrukt en vink de rest aan |
@@ -24,7 +25,9 @@ wijzigingen van anderen verschijnen meteen. Open de app op https://spullen.steno
 - **Containers** zijn plekken: huis, kamer, kast, doos, la. Je kunt ze onbeperkt in elkaar zetten.
 - **Items** zijn de spullen zelf. Een item heeft een naam, aantal, en naar wens een omschrijving, foto's (tot 10),
   tags, barcode, prijs, houdbaarheidsdatum, een "bijna op"-drempel en notities.
-- **Verplaatsen**: open het item → *Wijzig* → kies een andere locatie. Voor meerdere tegelijk: selecteren en *Verplaatsen*.
+- **Verplaatsen**: veeg de rij in de lijst naar rechts en tik **Verplaatsen**, of open het item en kies een andere
+  locatie. Heb je er meer dan één, dan kies je daarna *Alle* of *Een deel…*. Een doos neemt alles mee wat erin zit.
+  *Ongedaan maken* in de melding zet het terug. Voor meerdere tegelijk: selecteren en *Verplaatsen*.
 - **Deel verplaatsen**: heb je er meer dan één en neem je er een paar mee (bijvoorbeeld 1 van je 2 hoofdlampen naar
   de camper)? Open het item → *Deel verplaatsen*, kies hoeveel en waarheen. Hier gaat het aantal omlaag en op de nieuwe
   plek komt hetzelfde item met dezelfde foto's en tags. Ligt daar al een item met dezelfde naam, dan gaat het aantal
