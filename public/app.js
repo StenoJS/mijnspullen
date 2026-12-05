@@ -1,4 +1,4 @@
-import { CLIENT_ID, h, flat, icon, api, ApiError, setUnauthorizedHandler, money, num, daysUntil, fmtDate, expiryText, debounce, toast, openDialog, confirmDialog, uploadPhoto, shrinkImage, textOn } from './lib.js';
+import { CLIENT_ID, h, flat, icon, api, ApiError, setUnauthorizedHandler, money, num, daysUntil, fmtDate, expiryText, debounce, toast, openDialog, confirmDialog, uploadPhoto, shrinkImage, textOn, legoSetNumbers, brickwatchUrl } from './lib.js';
 import { nfcSupported, readTag, linkTag } from './nfc.js';
 import { qrSvg } from './qr.js';
 
@@ -896,6 +896,13 @@ async function viewThing(id, q, token) {
     legoHint.replaceChildren(...flat(m && h('button', { type: 'button', class: 'btn sm lego-btn', onclick: () => fillLego(m[1]) }, icon('box'), `Lego-set ${m[1]} opzoeken`)));
   };
   nameI.addEventListener('input', drawLego);
+  // Lego-tag (of een subtag ervan) en een setnummer in de naam? Dan een link naar Brickwatch.
+  const brickHint = h('div');
+  const drawBrick = () => {
+    const nums = f.tag_ids.some(isLegoTag) ? legoSetNumbers(f.name) : [];
+    brickHint.replaceChildren(...nums.map((n) => h('a', { class: 'btn sm brick-link', href: brickwatchUrl(n), target: '_blank', rel: 'noopener' }, icon('box'), `Brickwatch ${n}`)));
+  };
+  nameI.addEventListener('input', drawBrick);
   const fillLego = async (num) => {
     try {
       const { set } = await api('GET', `/api/lego/${encodeURIComponent(num)}`);
@@ -992,6 +999,7 @@ async function viewThing(id, q, token) {
         h('button', { type: 'button', class: 'chip', onclick: async () => { const ids = await tagPicker({ selected: f.tag_ids, title: 'Tags kiezen' }); if (ids) setTags(ids); } }, icon(sel.length ? 'tag' : 'plus'), sel.length ? 'Wijzigen' : 'Tags kiezen')),
       sugg.length > 0 && h('div', { class: 'tag-sugg' }, h('span', {}, 'Snel:'),
         sugg.map((g) => h('button', { type: 'button', class: 'chip sm', onclick: () => setTags([...f.tag_ids, g.id]) }, h('span', { class: 'dot', style: `background:${g.color}` }), g.name)))));
+    drawBrick();
   };
   drawTags();
   if (f.parent_id) {
@@ -1122,7 +1130,7 @@ async function viewThing(id, q, token) {
 
   const form = h('form', { class: 'card', onsubmit: save },
     typeSeg,
-    h('div', { class: 'field' }, h('label', {}, 'Naam'), nameI, legoHint, boxHint),
+    h('div', { class: 'field' }, h('label', {}, 'Naam'), nameI, legoHint, brickHint, boxHint),
     h('div', { class: 'field' }, h('label', {}, 'Omschrijving'), descI),
     h('div', { class: 'field' }, h('span', { class: 'label' }, 'Locatie'), locBtn),
     h('div', { class: 'grid2' }, qtyF, minF),
@@ -1621,6 +1629,12 @@ async function viewLabels(id, q, token) {
 // ============ tag-kiezer ============
 // Doorzoekbare kiezer: hoofdtags op gebruik gesorteerd, subtags ingeklapt eronder, gekozen tags bovenaan.
 // multi: geeft een array met tag-id's terug (of undefined bij annuleren); anders één tag-object.
+// Tag Lego of een subtag daarvan (Lego → Treinen).
+function isLegoTag(id) {
+  const seen = new Set();
+  for (let t = tagById(id); t && !seen.has(t.id); t = t.parent_id ? tagById(t.parent_id) : null) { if (t.name.trim().toLowerCase() === 'lego') return true; seen.add(t.id); }
+  return false;
+}
 function tagPath(t) {
   const names = [t.name]; let p = t.parent_id ? tagById(t.parent_id) : null; const seen = new Set();
   while (p && !seen.has(p.id)) { seen.add(p.id); names.unshift(p.name); p = p.parent_id ? tagById(p.parent_id) : null; }

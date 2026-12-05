@@ -2,6 +2,13 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.6.0 — Brickwatch-link bij Lego (2026-12-05)
+
+- **Brickwatch.** Heeft een item de tag *Lego* (of een subtag zoals *Modular*, *Treinen* of *Harry Potter*) en staat er
+  een setnummer in de naam (bijvoorbeeld `10297 Boutique Hotel`), dan staat onder de naam een knop *Brickwatch 10297*.
+  Die opent https://brickwat.ch/10297 met prijzen en waarde van de set. Meerdere nummers in de naam geven meerdere
+  knoppen (hooguit 3). Geen databasewijziging.
+
 ## 1.5.0 — veeg naar rechts om te verplaatsen (2026-12-01)
 
 - **Snel verplaatsen.** Veeg een rij in de lijst naar rechts: er verschijnt een blauwe knop *Verplaatsen*. Tik erop,
