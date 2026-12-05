@@ -28,6 +28,15 @@ export function textOn(hex) {
   return L > 0.35 ? '#1f2937' : '#fff'; // grens iets boven het wiskundige midden: rood/oranje-rood houdt witte tekst
 }
 
+// Lego-setnummers in een naam ("31077 Bos-huisje", "Ninjago 71730+71731"): losse getallen van 4 t/m 7 cijfers,
+// zonder variant (-1). Hooguit 3, zonder dubbelen.
+export function legoSetNumbers(name) {
+  const out = [];
+  for (const m of String(name || '').matchAll(/(?<![\d.,])(\d{4,7})(?:-\d{1,2})?(?![\d.,])/g)) if (!out.includes(m[1]) && out.length < 3) out.push(m[1]);
+  return out;
+}
+export const brickwatchUrl = (num) => `https://brickwat.ch/${encodeURIComponent(num)}`;
+
 export const flat = (...kids) => kids.flat(Infinity).filter((k) => k != null && k !== false);
 
 const ICONS = {

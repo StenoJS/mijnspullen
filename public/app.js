@@ -1,4 +1,4 @@
-import { CLIENT_ID, h, flat, icon, api, ApiError, setUnauthorizedHandler, money, num, daysUntil, fmtDate, expiryText, debounce, toast, openDialog, confirmDialog, uploadPhoto, shrinkImage, textOn } from './lib.js';
+import { CLIENT_ID, h, flat, icon, api, ApiError, setUnauthorizedHandler, money, num, daysUntil, fmtDate, expiryText, debounce, toast, openDialog, confirmDialog, uploadPhoto, shrinkImage, textOn, legoSetNumbers, brickwatchUrl } from './lib.js';
 import { nfcSupported, readTag, linkTag } from './nfc.js';
 import { qrSvg } from './qr.js';
 
@@ -896,6 +896,13 @@ async function viewThing(id, q, token) {
     legoHint.replaceChildren(...flat(m && h('button', { type: 'button', class: 'btn sm lego-btn', onclick: () => fillLego(m[1]) }, icon('box'), `Lego-set ${m[1]} opzoeken`)));
   };
   nameI.addEventListener('input', drawLego);
+  // Lego-tag (of een subtag ervan) en een setnummer in de naam? Dan een link naar Brickwatch.
+  const brickHint = h('div');
+  const drawBrick = () => {
+    const nums = f.tag_ids.some(isLegoTag) ? legoSetNumbers(f.name) : [];
+    brickHint.replaceChildren(...nums.map((n) => h('a', { class: 'btn sm brick-link', href: brickwatchUrl(n), target: '_blank', rel: 'noopener' }, icon('box'), `Brickwatch ${n}`)));
+  };
+  nameI.addEventListener('input', drawBrick);
   const fillLego = async (num) => {
     try {
       const { set } = await api('GET', `/api/lego/${encodeURIComponent(num)}`);
@@ -992,6 +999,7 @@ async function viewThing(id, q, token) {
         h('button', { type: 'button', class: 'chip', onclick: async () => { const ids = await tagPicker({ selected: f.tag_ids, title: 'Tags kiezen' }); if (ids) setTags(ids); } }, icon(sel.length ? 'tag' : 'plus'), sel.length ? 'Wijzigen' : 'Tags kiezen')),
       sugg.length > 0 && h('div', { class: 'tag-sugg' }, h('span', {}, 'Snel:'),
         sugg.map((g) => h('button', { type: 'button', class: 'chip sm', onclick: () => setTags([...f.tag_ids, g.id]) }, h('span', { class: 'dot', style: `background:${g.color}` }), g.name)))));
+    drawBrick();
   };
   drawTags();
   if (f.parent_id) {
@@ -1122,7 +1130,7 @@ async function viewThing(id, q, token) {
 
   const form = h('form', { class: 'card', onsubmit: save },
     typeSeg,
-    h('div', { class: 'field' }, h('label', {}, 'Naam'), nameI, legoHint, boxHint),
+    h('div', { class: 'field' }, h('label', {}, 'Naam'), nameI, legoHint, brickHint, boxHint),
     h('div', { class: 'field' }, h('label', {}, 'Omschrijving'), descI),
     h('div', { class: 'field' }, h('span', { class: 'label' }, 'Locatie'), locBtn),
     h('div', { class: 'grid2' }, qtyF, minF),
@@ -1621,6 +1629,12 @@ async function viewLabels(id, q, token) {
 // ============ tag-kiezer ============
 // Doorzoekbare kiezer: hoofdtags op gebruik gesorteerd, subtags ingeklapt eronder, gekozen tags bovenaan.
 // multi: geeft een array met tag-id's terug (of undefined bij annuleren); anders één tag-object.
+// Tag Lego of een subtag daarvan (Lego → Treinen).
+function isLegoTag(id) {
+  const seen = new Set();
+  for (let t = tagById(id); t && !seen.has(t.id); t = t.parent_id ? tagById(t.parent_id) : null) { if (t.name.trim().toLowerCase() === 'lego') return true; seen.add(t.id); }
+  return false;
+}
 function tagPath(t) {
   const names = [t.name]; let p = t.parent_id ? tagById(t.parent_id) : null; const seen = new Set();
   while (p && !seen.has(p.id)) { seen.add(p.id); names.unshift(p.name); p = p.parent_id ? tagById(p.parent_id) : null; }
@@ -1764,12 +1778,50 @@ async function viewTags(token) {
   refresh = async () => { await loadTags().catch(() => {}); draw(); };
 }
 
+// ============ Spoolman (filament) ============
+function spoolmanResultText(r) {
+  const bits = [`${r.created} nieuw`, `${r.updated} bijgewerkt`, `${r.unchanged} gelijk`];
+  if (r.gone) bits.push(`${r.gone} niet meer in Spoolman (blijven staan)`);
+  return `${r.total} spoelen: ${bits.join(', ')}`;
+}
+async function spoolmanSync(after) {
+  toast('Filament ophalen uit Spoolman…');
+  try { const { result } = await api('POST', '/api/integrations/spoolman/sync'); await loadTags(); toast(spoolmanResultText(result)); if (after) after(); }
+  catch (ex) { toast(ex.message, true); }
+}
+function spoolmanDialog(info) {
+  return openDialog((close) => {
+    let parent = { id: info.parent_id, name: info.parent_name };
+    const urlI = h('input', { value: info.url, placeholder: 'http://spoolman:8000', 'aria-label': 'Adres van Spoolman', autocomplete: 'off' });
+    const autoI = h('input', { type: 'checkbox', checked: info.auto });
+    const mapI = h('textarea', { rows: 4, placeholder: 'Kalax links = Kalax (4L) boekenkast', 'aria-label': 'Plekken koppelen' }, info.map);
+    const parentB = h('button', { type: 'button', class: 'btn' }, parent.id ? parent.name : 'Filament (wordt aangemaakt)');
+    parentB.onclick = async () => { const r = await pickLocation(null, parent.id, true); if (r && r.id) { const t = await api('GET', `/api/things/${r.id}`); parent = { id: t.thing.id, name: t.thing.name }; parentB.textContent = parent.name; } };
+    const err = h('div', { class: 'error', role: 'alert' });
+    const save = async (body) => {
+      err.textContent = '';
+      try { close(await api('PUT', '/api/integrations/spoolman', body)); } catch (ex) { err.textContent = ex.message; }
+    };
+    return h('div', { class: 'dlg' }, h('h2', {}, 'Spoolman (filament)'),
+      h('p', { class: 'meta', style: 'margin:0' }, 'Elke spoel in Spoolman wordt een item met de tag Filament (en het materiaal als subtag). Opnieuw syncen werkt de items bij: resterend gewicht, en aantal 0 als een spoel leeg of gearchiveerd is. Er wordt nooit iets verwijderd.'),
+      h('div', { class: 'field' }, h('label', {}, 'Adres van Spoolman'), urlI, h('small', { class: 'meta' }, 'Zoals de server het bereikt, bijv. http://spoolman:8000 (zelfde Docker-netwerk).')),
+      h('div', { class: 'field' }, h('label', {}, 'Plek voor nieuw filament'), parentB, h('small', { class: 'meta' }, 'Spoelen zonder bekende plek komen hier, in een doos met de naam van de Spoolman-locatie. Heet een container precies zo als de locatie (of hetzelfde doosnummer, zoals Doos 119), dan gaat de spoel daarheen.')),
+      h('div', { class: 'field' }, h('label', {}, 'Plekken koppelen (optioneel)'), mapI, h('small', { class: 'meta' }, 'Eén per regel: Spoolman-locatie = naam (of nummer) van de container in Mijn Spullen.')),
+      h('label', { class: 'check' }, autoI, 'Elk uur automatisch syncen'),
+      err,
+      h('div', { class: 'dlg-actions' },
+        info.configured && h('button', { class: 'btn danger', onclick: () => save({ url: '', auto: false }) }, 'Uitzetten'),
+        h('button', { class: 'btn', onclick: () => close(false) }, 'Annuleren'),
+        h('button', { class: 'btn primary', onclick: () => save({ url: urlI.value.trim(), auto: autoI.checked, map: mapI.value, parent_id: parent.id || null }) }, 'Opslaan')));
+  });
+}
+
 // ============ meer ============
 async function viewMore(token) {
   const draw = async () => {
     const isAdminQ = S.me.role === 'admin';
-    const [users, act, tokens, integ, backups, aiInfo] = await Promise.all([api('GET', '/api/users'), api('GET', '/api/activity?limit=25'), api('GET', '/api/tokens'), api('GET', '/api/integrations'),
-      isAdminQ ? api('GET', '/api/backups') : null, isAdminQ ? api('GET', '/api/integrations/ai') : null]);
+    const [users, act, tokens, integ, backups, aiInfo, spool] = await Promise.all([api('GET', '/api/users'), api('GET', '/api/activity?limit=25'), api('GET', '/api/tokens'), api('GET', '/api/integrations'),
+      isAdminQ ? api('GET', '/api/backups') : null, isAdminQ ? api('GET', '/api/integrations/ai') : null, api('GET', '/api/integrations/spoolman')]);
     if (stale(token)) return;
     const main = shell('Meer', { tab: 'more' });
     const isAdmin = S.me.role === 'admin';
@@ -1820,6 +1872,12 @@ async function viewMore(token) {
           h('div', { class: 'sub' }, aiInfo.configured ? `Aan, via ${aiInfo.entity} in Home Assistant` : 'Uit: voeg een Home Assistant-token toe')),
           aiInfo.configured && h('button', { class: 'btn sm', onclick: async () => { try { const r = await api('POST', '/api/integrations/ai/test'); toast(`Verbonden met ${r.name}`); } catch (ex) { toast(ex.message, true); } } }, 'Test'),
           h('button', { class: 'btn sm', onclick: () => aiDialog(aiInfo).then((ok) => { if (ok) { S.ai = ok.configured; draw(); } }) }, aiInfo.configured ? 'Wijzig' : 'Instellen')),
+        (isAdmin || spool.configured) && h('div', { class: 'userrow' }, h('div', { class: 'thumb' }, icon('box')), h('div', { class: 'main' }, h('b', {}, 'Spoolman (filament)'),
+          h('div', { class: 'sub' }, spool.configured
+            ? `${spool.linked} spoelen gekoppeld${spool.auto ? ', elk uur gesynct' : ''}${spool.last ? ` · laatst ${fmtDate(spool.last.at)}` : ''}`
+            : 'Uit: vul het adres van Spoolman in')),
+          spool.configured && h('button', { class: 'btn sm', onclick: () => spoolmanSync(draw) }, 'Nu syncen'),
+          isAdmin && h('button', { class: 'btn sm', onclick: () => spoolmanDialog(spool).then((ok) => { if (ok) { if (ok.configured && !spool.configured) spoolmanSync(draw); else draw(); } }) }, spool.configured ? 'Wijzig' : 'Instellen')),
         h('div', { class: 'section-sub' }, 'API-tokens'),
         h('p', { class: 'meta', style: 'margin:0 0 6px' }, 'Voor Home Assistant, scripts of een app: stuur "Authorization: Bearer <token>" mee. Een token heeft jouw rechten.'),
         tokens.tokens.map((tk) => h('div', { class: 'userrow' }, h('div', { class: 'main' }, h('b', {}, tk.name), h('div', { class: 'sub' }, `${tk.prefix}… · ${tk.last_used_at ? 'laatst gebruikt ' + fmtDate(tk.last_used_at) : 'nog niet gebruikt'}`)),

@@ -61,7 +61,8 @@ Tik **+** op de plek waar het ligt. Je kunt kiezen uit:
 - **Scannen in serie**: de camera blijft open. Elke scan doet +1 bij iets wat er al is, of maakt een nieuw item met
   naam en foto uit Open Food Facts.
 - **Lego**: typ het setnummer als naam (bijvoorbeeld `31077`) en tik *Lego-set opzoeken*. Naam, thema, de tag Lego en
-  een foto worden ingevuld.
+  een foto worden ingevuld. Bij elk item met de tag Lego (of een subtag) en een setnummer in de naam staat onder de
+  naam een knop *Brickwatch* naar de prijzen van die set op brickwat.ch.
 
 ## Tags
 
@@ -126,7 +127,14 @@ Onder **Meer**: profielfoto, wachtwoord wijzigen, uitloggen en API-tokens (voor 
 - **Gebruikers**: toevoegen, wachtwoord resetten, blokkeren (de gebruiker wordt dan meteen uitgelogd).
 - **Back-ups**: elke nacht automatisch. Download af en toe de volledige `.tar` (met foto's) en bewaar die buiten de
   server. Hoe je een back-up terugzet staat in de [README](README.md#back-up-terugzetten).
-- **Koppelingen**: Home Assistant-meldingen en fotoherkenning, zie [KOPPELINGEN.md](KOPPELINGEN.md).
+- **Koppelingen**: Home Assistant-meldingen, fotoherkenning en Spoolman, zie [KOPPELINGEN.md](KOPPELINGEN.md).
+- **Filament uit Spoolman**: *Meer → Koppelingen → Spoolman (filament) → Instellen*. Vul `http://spoolman:8000` in en
+  sla op; de eerste sync start meteen. Elke spoel wordt een item met de tag *Filament* (materiaal als subtag) en het
+  resterende gewicht in de omschrijving. Staat een spoel in Spoolman op een locatie die ook als container bestaat
+  (zelfde naam of doosnummer), dan komt hij daar; anders onder *Filament* in een doos met de naam van de locatie. Met
+  *Plekken koppelen* (`Spoolman-locatie = container`) stuur je dat zelf. Iedereen kan op *Nu syncen* tikken; zet
+  *Elk uur automatisch syncen* aan om het bij te houden. De sync verwijdert nooit iets: een lege of gearchiveerde spoel
+  krijgt aantal 0, en wat je zelf aanpast (naam, plek) blijft staan tot het in Spoolman verandert.
 - **Alle spullen wissen**: alleen na het typen van `WISSEN`, en altijd met een back-up vooraf.
 
 ## Iets werkt niet?
