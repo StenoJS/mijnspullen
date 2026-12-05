@@ -1778,12 +1778,50 @@ async function viewTags(token) {
   refresh = async () => { await loadTags().catch(() => {}); draw(); };
 }
 
+// ============ Spoolman (filament) ============
+function spoolmanResultText(r) {
+  const bits = [`${r.created} nieuw`, `${r.updated} bijgewerkt`, `${r.unchanged} gelijk`];
+  if (r.gone) bits.push(`${r.gone} niet meer in Spoolman (blijven staan)`);
+  return `${r.total} spoelen: ${bits.join(', ')}`;
+}
+async function spoolmanSync(after) {
+  toast('Filament ophalen uit Spoolman…');
+  try { const { result } = await api('POST', '/api/integrations/spoolman/sync'); await loadTags(); toast(spoolmanResultText(result)); if (after) after(); }
+  catch (ex) { toast(ex.message, true); }
+}
+function spoolmanDialog(info) {
+  return openDialog((close) => {
+    let parent = { id: info.parent_id, name: info.parent_name };
+    const urlI = h('input', { value: info.url, placeholder: 'http://spoolman:8000', 'aria-label': 'Adres van Spoolman', autocomplete: 'off' });
+    const autoI = h('input', { type: 'checkbox', checked: info.auto });
+    const mapI = h('textarea', { rows: 4, placeholder: 'Kalax links = Kalax (4L) boekenkast', 'aria-label': 'Plekken koppelen' }, info.map);
+    const parentB = h('button', { type: 'button', class: 'btn' }, parent.id ? parent.name : 'Filament (wordt aangemaakt)');
+    parentB.onclick = async () => { const r = await pickLocation(null, parent.id, true); if (r && r.id) { const t = await api('GET', `/api/things/${r.id}`); parent = { id: t.thing.id, name: t.thing.name }; parentB.textContent = parent.name; } };
+    const err = h('div', { class: 'error', role: 'alert' });
+    const save = async (body) => {
+      err.textContent = '';
+      try { close(await api('PUT', '/api/integrations/spoolman', body)); } catch (ex) { err.textContent = ex.message; }
+    };
+    return h('div', { class: 'dlg' }, h('h2', {}, 'Spoolman (filament)'),
+      h('p', { class: 'meta', style: 'margin:0' }, 'Elke spoel in Spoolman wordt een item met de tag Filament (en het materiaal als subtag). Opnieuw syncen werkt de items bij: resterend gewicht, en aantal 0 als een spoel leeg of gearchiveerd is. Er wordt nooit iets verwijderd.'),
+      h('div', { class: 'field' }, h('label', {}, 'Adres van Spoolman'), urlI, h('small', { class: 'meta' }, 'Zoals de server het bereikt, bijv. http://spoolman:8000 (zelfde Docker-netwerk).')),
+      h('div', { class: 'field' }, h('label', {}, 'Plek voor nieuw filament'), parentB, h('small', { class: 'meta' }, 'Spoelen zonder bekende plek komen hier, in een doos met de naam van de Spoolman-locatie. Heet een container precies zo als de locatie (of hetzelfde doosnummer, zoals Doos 119), dan gaat de spoel daarheen.')),
+      h('div', { class: 'field' }, h('label', {}, 'Plekken koppelen (optioneel)'), mapI, h('small', { class: 'meta' }, 'Eén per regel: Spoolman-locatie = naam (of nummer) van de container in Mijn Spullen.')),
+      h('label', { class: 'check' }, autoI, 'Elk uur automatisch syncen'),
+      err,
+      h('div', { class: 'dlg-actions' },
+        info.configured && h('button', { class: 'btn danger', onclick: () => save({ url: '', auto: false }) }, 'Uitzetten'),
+        h('button', { class: 'btn', onclick: () => close(false) }, 'Annuleren'),
+        h('button', { class: 'btn primary', onclick: () => save({ url: urlI.value.trim(), auto: autoI.checked, map: mapI.value, parent_id: parent.id || null }) }, 'Opslaan')));
+  });
+}
+
 // ============ meer ============
 async function viewMore(token) {
   const draw = async () => {
     const isAdminQ = S.me.role === 'admin';
-    const [users, act, tokens, integ, backups, aiInfo] = await Promise.all([api('GET', '/api/users'), api('GET', '/api/activity?limit=25'), api('GET', '/api/tokens'), api('GET', '/api/integrations'),
-      isAdminQ ? api('GET', '/api/backups') : null, isAdminQ ? api('GET', '/api/integrations/ai') : null]);
+    const [users, act, tokens, integ, backups, aiInfo, spool] = await Promise.all([api('GET', '/api/users'), api('GET', '/api/activity?limit=25'), api('GET', '/api/tokens'), api('GET', '/api/integrations'),
+      isAdminQ ? api('GET', '/api/backups') : null, isAdminQ ? api('GET', '/api/integrations/ai') : null, api('GET', '/api/integrations/spoolman')]);
     if (stale(token)) return;
     const main = shell('Meer', { tab: 'more' });
     const isAdmin = S.me.role === 'admin';
@@ -1834,6 +1872,12 @@ async function viewMore(token) {
           h('div', { class: 'sub' }, aiInfo.configured ? `Aan, via ${aiInfo.entity} in Home Assistant` : 'Uit: voeg een Home Assistant-token toe')),
           aiInfo.configured && h('button', { class: 'btn sm', onclick: async () => { try { const r = await api('POST', '/api/integrations/ai/test'); toast(`Verbonden met ${r.name}`); } catch (ex) { toast(ex.message, true); } } }, 'Test'),
           h('button', { class: 'btn sm', onclick: () => aiDialog(aiInfo).then((ok) => { if (ok) { S.ai = ok.configured; draw(); } }) }, aiInfo.configured ? 'Wijzig' : 'Instellen')),
+        (isAdmin || spool.configured) && h('div', { class: 'userrow' }, h('div', { class: 'thumb' }, icon('box')), h('div', { class: 'main' }, h('b', {}, 'Spoolman (filament)'),
+          h('div', { class: 'sub' }, spool.configured
+            ? `${spool.linked} spoelen gekoppeld${spool.auto ? ', elk uur gesynct' : ''}${spool.last ? ` · laatst ${fmtDate(spool.last.at)}` : ''}`
+            : 'Uit: vul het adres van Spoolman in')),
+          spool.configured && h('button', { class: 'btn sm', onclick: () => spoolmanSync(draw) }, 'Nu syncen'),
+          isAdmin && h('button', { class: 'btn sm', onclick: () => spoolmanDialog(spool).then((ok) => { if (ok) { if (ok.configured && !spool.configured) spoolmanSync(draw); else draw(); } }) }, spool.configured ? 'Wijzig' : 'Instellen')),
         h('div', { class: 'section-sub' }, 'API-tokens'),
         h('p', { class: 'meta', style: 'margin:0 0 6px' }, 'Voor Home Assistant, scripts of een app: stuur "Authorization: Bearer <token>" mee. Een token heeft jouw rechten.'),
         tokens.tokens.map((tk) => h('div', { class: 'userrow' }, h('div', { class: 'main' }, h('b', {}, tk.name), h('div', { class: 'sub' }, `${tk.prefix}… · ${tk.last_used_at ? 'laatst gebruikt ' + fmtDate(tk.last_used_at) : 'nog niet gebruikt'}`)),

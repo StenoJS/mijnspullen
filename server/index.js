@@ -13,6 +13,7 @@ const ai = require('./ai');
 const { createLego } = require('./lego');
 const boxes = require('./boxes');
 const fms = require('./fms');
+const { createSpoolman } = require('./spoolman');
 
 const VERSION = require('../package.json').version;
 const PORT = Number(process.env.PORT || 3000);
@@ -120,6 +121,9 @@ function logActivity(user, thingId, action, summary) {
   db.exec("DELETE FROM activity WHERE id NOT IN (SELECT id FROM activity ORDER BY id DESC LIMIT 5000)");
 }
 function changed(user, kind, id, req) { broadcast({ type: 'changed', kind, id: id ?? null, by: user ? user.id : null, src: (req && req.headers['x-client-id']) || null }); }
+const metaGet = (key) => { const r = db.prepare('SELECT value FROM meta WHERE key = ?').get(key); return r ? r.value : null; };
+const metaSet = (key, v) => (v ? db.prepare('INSERT OR REPLACE INTO meta(key, value) VALUES(?, ?)').run(key, v) : db.prepare('DELETE FROM meta WHERE key = ?').run(key));
+const spoolman = createSpoolman({ db, tx, logActivity, changed, getSetting: metaGet, setSetting: metaSet });
 
 // ---------- things ----------
 function allNames() {
@@ -1297,7 +1301,7 @@ route('POST', '/api/wipe', ADMIN, async ({ req, user }) => {
   const imgs = db.prepare('SELECT id, ext FROM images').all();
   const counts = db.prepare('SELECT (SELECT COUNT(*) FROM things) things, (SELECT COUNT(*) FROM tags) tags').get();
   tx(db, () => {
-    db.exec("DELETE FROM things; DELETE FROM notified; DELETE FROM meta WHERE key LIKE 'fms_import_%';");
+    db.exec("DELETE FROM things; DELETE FROM notified; DELETE FROM spoolman_links; DELETE FROM meta WHERE key LIKE 'fms_import_%';");
     if (b.tags) db.exec('DELETE FROM tags;');
     logActivity(user, null, 'wipe', `${user.display_name} wiste alle spullen (${counts.things})${b.tags ? ' en tags' : ''}; back-up ${backup}`);
   });
@@ -1342,6 +1346,18 @@ route('POST', '/api/integrations/ha/test', ADMIN, async ({ user }) => {
   return { ok: true };
 });
 route('POST', '/api/integrations/ha/expiring', ADMIN, async () => ({ result: await jobs.notifyExpiring(true) }));
+// Spoolman: filament (spoelen) als items. Instellen door de beheerder, syncen mag iedereen.
+route('GET', '/api/integrations/spoolman', USER, () => spoolman.info());
+route('PUT', '/api/integrations/spoolman', ADMIN, async ({ req, user }) => {
+  const b = await readJson(req);
+  let r;
+  try { r = spoolman.configure(b); } catch (e) { throw bad(e.message); }
+  logActivity(user, null, 'settings', `${user.display_name} wijzigde de instellingen voor Spoolman`);
+  return r;
+});
+route('POST', '/api/integrations/spoolman/sync', USER, async ({ user }) => {
+  try { return { result: await spoolman.sync(user) }; } catch (e) { throw new HttpError(502, e.message); }
+});
 
 // ---------- statische bestanden ----------
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
@@ -1434,6 +1450,7 @@ function renameBoxes() {
 if (require.main === module) {
   try { renameBoxes(); } catch (e) { console.error('Dozen hernoemen mislukt:', e.message); }
   jobs.start();
+  spoolman.start();
   server.listen(PORT, () => console.log(`Mijn Spullen ${VERSION} luistert op :${PORT} (data: ${DATA_DIR})`));
 }
 module.exports = { server, db, jobs };

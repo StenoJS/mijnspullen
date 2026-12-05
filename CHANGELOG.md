@@ -2,6 +2,22 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.7.0 — filament uit Spoolman (2026-12-05)
+
+- **Spoolman-sync.** Onder *Meer → Koppelingen → Spoolman (filament)* vul je het adres van Spoolman in
+  (`http://spoolman:8000`). Elke spoel wordt dan een item, bijvoorbeeld *Bambu Lab PLA Matte Charcoal*, met de tag
+  *Filament* en het materiaal (PLA, PETG, TPU…) als subtag. De omschrijving toont het resterende gewicht, materiaal,
+  dikte, kleur en het Spoolman-nummer; het commentaar uit Spoolman komt in de notities, de prijs gaat mee.
+- **Plekken.** De locatie uit Spoolman bepaalt waar het item komt: een container met precies die naam, of hetzelfde
+  doosnummer (*Doos 119*). Anders komt het in een doos met de naam van die locatie onder de plek *Filament* (wordt
+  aangemaakt; je kunt een andere plek kiezen). Met *Plekken koppelen* zet je zelf om, bijv.
+  `Kalax links = Kalax (4L) boekenkast`.
+- **Opnieuw syncen** (knop *Nu syncen*, of elk uur automatisch als je dat aanzet) werkt bij in plaats van dubbel aan
+  te maken. Alleen wat in Spoolman veranderde wordt overgenomen: een eigen naam of een zelf verplaatst item blijft
+  staan. Is een spoel leeg of gearchiveerd, dan wordt het aantal 0. Er wordt nooit iets verwijderd: een spoel die uit
+  Spoolman verdwijnt of die je in Mijn Spullen verwijdert, blijft zoals hij is. Elke toevoeging of verplaatsing komt in
+  de activiteit. Nieuwe tabel `spoolman_links` (additief), verder geen databasewijziging.
+
 ## 1.6.0 — Brickwatch-link bij Lego (2026-12-05)
 
 - **Brickwatch.** Heeft een item de tag *Lego* (of een subtag zoals *Modular*, *Treinen* of *Harry Potter*) en staat er
