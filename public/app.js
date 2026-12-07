@@ -5,8 +5,8 @@ import { qrSvg } from './qr.js';
 const app = document.getElementById('app');
 const S = { me: null, tags: [], version: '', ai: false, aiFile: null };
 let routeToken = 0;
-// Klein Lego-poppetjeshoofd (eigen tekening) voor de Brickwatch-link.
-const LEGO_HEAD = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><g stroke="#1f2937" stroke-width="2" stroke-linejoin="round"><rect x="8.5" y="1.5" width="15" height="5" rx="1" fill="#f2c300"/><rect x="8.5" y="25.5" width="15" height="5" rx="1" fill="#f2c300"/><rect x="3" y="5.5" width="26" height="21" rx="6" fill="#ffd500"/></g><path d="M10.5 13q2 -1.6 4 0" fill="none" stroke="#1f2937" stroke-width="2" stroke-linecap="round"/><circle cx="20.5" cy="13.5" r="2" fill="#1f2937"/><path d="M11.6 18.6q4.8 3.6 8.8 -0.4" fill="none" stroke="#1f2937" stroke-width="2" stroke-linecap="round"/></svg>');
+// Klein Lego-poppetjeshoofd voor de Brickwatch-link (nagetekend naar Steno's eigen ontwerp).
+const LEGO_HEAD = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><g fill="#f5c72f" stroke="#111" stroke-width="1.2" stroke-linejoin="round"><path d="M9.9 6.4V3.6a1.6 1.6 0 0 1 1.6-1.6h8.9a1.6 1.6 0 0 1 1.6 1.6v2.8z"/><rect x="9.1" y="26" width="14.2" height="4.2"/><rect x="3.6" y="6.1" width="24.8" height="20.3" rx="5.2"/></g><path d="M11.2 14.5q1.6-1.4 3 0" fill="none" stroke="#111" stroke-width="1.6" stroke-linecap="round"/><circle cx="20.1" cy="14" r="1.6" fill="#111"/><path d="M13.2 19.3q3.4 2.6 6.8 0" fill="none" stroke="#111" stroke-width="1.7" stroke-linecap="round"/></svg>');
 let refresh = null; // wordt door de actieve view ingesteld voor live-updates
 let events = null;
 
