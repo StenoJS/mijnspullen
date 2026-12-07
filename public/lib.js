@@ -28,12 +28,15 @@ export function textOn(hex) {
   return L > 0.35 ? '#1f2937' : '#fff'; // grens iets boven het wiskundige midden: rood/oranje-rood houdt witte tekst
 }
 
-// Lego-setnummers in een naam ("31077 Bos-huisje", "Ninjago 71730+71731"): losse getallen van 4 t/m 7 cijfers,
-// zonder variant (-1). Hooguit 3, zonder dubbelen.
-export function legoSetNumbers(name) {
-  const out = [];
-  for (const m of String(name || '').matchAll(/(?<![\d.,])(\d{4,7})(?:-\d{1,2})?(?![\d.,])/g)) if (!out.includes(m[1]) && out.length < 3) out.push(m[1]);
-  return out;
+// Het Lego-setnummer in een naam: een los getal van 4 t/m 7 cijfers, zonder variant (-1). Eén per item.
+// Typenummers als "NCC-1701" tellen niet mee (streepje ervoor). Een nummer vooraan wint ("10356 Star Trek …"),
+// anders het eerste nummer van 5+ cijfers, anders het eerste.
+export function legoSetNumber(name) {
+  const text = String(name || '');
+  const nums = [...text.matchAll(/(?<![\d.,\-\p{L}])(\d{4,7})(?:-\d{1,2})?(?![\d.,]|\p{L})/gu)];
+  if (!nums.length) return null;
+  const lead = nums.find((m) => !text.slice(0, m.index).replace(/^\s*(?:lego\s*)?#?\s*/i, '').length);
+  return (lead || nums.find((m) => m[1].length >= 5) || nums[0])[1];
 }
 export const brickwatchUrl = (num) => `https://brickwat.ch/${encodeURIComponent(num)}`;
 

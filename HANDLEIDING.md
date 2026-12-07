@@ -61,8 +61,9 @@ Tik **+** op de plek waar het ligt. Je kunt kiezen uit:
 - **Scannen in serie**: de camera blijft open. Elke scan doet +1 bij iets wat er al is, of maakt een nieuw item met
   naam en foto uit Open Food Facts.
 - **Lego**: typ het setnummer als naam (bijvoorbeeld `31077`) en tik *Lego-set opzoeken*. Naam, thema, de tag Lego en
-  een foto worden ingevuld. Bij elk item met de tag Lego (of een subtag) en een setnummer in de naam staat onder de
-  naam een knop *Brickwatch* naar de prijzen van die set op brickwat.ch.
+  een foto worden ingevuld. Bij elk item met de tag Lego (of een subtag) en een setnummer in de naam staat achter het
+  naamveld een klein Lego-hoofdje: tik erop voor de prijzen van die set op brickwat.ch. Staan er meer nummers in de
+  naam, dan telt het nummer vooraan; nummers als *NCC-1701* tellen niet mee.
 
 ## Tags
 

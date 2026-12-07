@@ -275,8 +275,13 @@ body:has(.bulkbar) main { padding-bottom: calc(110px + var(--bulk-h, 120px)); }
 .box-item { display: grid; grid-template-columns: 22px minmax(0, 1fr) 64px; gap: 8px; align-items: center; }
 .box-item input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
 .box-item input:not([type=checkbox]) { min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; }
-.lego-btn, .brick-link { margin-top: 6px; }
-.brick-link { margin-right: 6px; text-decoration: none; }
+.lego-btn { margin-top: 6px; }
+.name-row { display: flex; align-items: stretch; gap: 8px; }
+.name-row > input { flex: 1; min-width: 0; }
+.brick-link { flex: none; display: flex; align-items: center; border-radius: 10px; }
+.brick-link img { display: block; height: 100%; width: auto; aspect-ratio: 1; }
+.brick-link[hidden] { display: none; }
+.brick-link:active { transform: scale(.92); }
 .lego-row { display: grid; grid-template-columns: 22px 48px minmax(0, 1fr); gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
 .lego-row input { width: 20px; height: 20px; accent-color: var(--accent); }
 .lego-row img, .lego-row .thumb { width: 48px; height: 48px; object-fit: contain; border-radius: 8px; background: #fff; }
