@@ -6,7 +6,7 @@ const app = document.getElementById('app');
 const S = { me: null, tags: [], version: '', ai: false, aiFile: null };
 let routeToken = 0;
 // Klein Lego-poppetjeshoofd (eigen tekening) voor de Brickwatch-link.
-const LEGO_HEAD = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><g stroke="#1f2937" stroke-width="2" stroke-linejoin="round"><rect x="11" y="2" width="10" height="5" rx="1" fill="#f7c600"/><rect x="11" y="25" width="10" height="5" rx="1" fill="#f7c600"/><rect x="4" y="6" width="24" height="20" rx="6" fill="#ffd500"/></g><circle cx="12" cy="14" r="1.8" fill="#1f2937"/><circle cx="20" cy="14" r="1.8" fill="#1f2937"/><path d="M11 18.5q5 4 10 0" fill="none" stroke="#1f2937" stroke-width="2" stroke-linecap="round"/></svg>');
+const LEGO_HEAD = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><g stroke="#1f2937" stroke-width="2" stroke-linejoin="round"><rect x="8.5" y="1.5" width="15" height="5" rx="1" fill="#f2c300"/><rect x="8.5" y="25.5" width="15" height="5" rx="1" fill="#f2c300"/><rect x="3" y="5.5" width="26" height="21" rx="6" fill="#ffd500"/></g><path d="M9.5 14.5q2.5 -2 5 0" fill="none" stroke="#1f2937" stroke-width="2" stroke-linecap="round"/><circle cx="20.5" cy="13.5" r="2" fill="#1f2937"/><path d="M10.5 18.5q6 4.5 11 -0.5" fill="none" stroke="#1f2937" stroke-width="2" stroke-linecap="round"/></svg>');
 let refresh = null; // wordt door de actieve view ingesteld voor live-updates
 let events = null;
 
@@ -900,7 +900,7 @@ async function viewThing(id, q, token) {
   nameI.addEventListener('input', drawLego);
   // Lego-tag (of een subtag ervan) en een setnummer in de naam? Dan een klein Lego-icoon achter de naam,
   // dat naar Brickwatch linkt. Zonder link neemt de naam de volle breedte.
-  const brickHint = h('a', { class: 'brick-link', target: '_blank', rel: 'noopener' }, h('img', { src: LEGO_HEAD, alt: '', width: 26, height: 26 }));
+  const brickHint = h('a', { class: 'brick-link', target: '_blank', rel: 'noopener' }, h('img', { src: LEGO_HEAD, alt: '', width: 30, height: 30 }));
   const drawBrick = () => {
     const n = f.tag_ids.some(isLegoTag) ? legoSetNumber(f.name) : null;
     brickHint.hidden = !n;
