@@ -2,6 +2,14 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.7.1 — Brickwatch als klein Lego-icoon (2026-12-07)
+
+- **Klein icoon in plaats van knop.** De link naar Brickwatch is nu een klein Lego-hoofdje achter het naamveld. Tik
+  erop en Brickwatch opent met die set. Is er geen link, dan neemt het naamveld de volle breedte.
+- Bugfix: **één link per item.** *10356 Star Trek … NCC-1701* kreeg twee knoppen, omdat het typenummer van de
+  Enterprise ook als setnummer werd gezien. Nu telt een nummer met een streepje ervoor (*NCC-1701*) niet mee en komt er
+  hooguit één link: het nummer vooraan in de naam, anders het eerste nummer van 5 of meer cijfers.
+
 ## 1.7.0 — filament uit Spoolman (2026-12-05)
 
 - **Spoolman-sync.** Onder *Meer → Koppelingen → Spoolman (filament)* vul je het adres van Spoolman in

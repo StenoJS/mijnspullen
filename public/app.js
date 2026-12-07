@@ -1,10 +1,12 @@
-import { CLIENT_ID, h, flat, icon, api, ApiError, setUnauthorizedHandler, money, num, daysUntil, fmtDate, expiryText, debounce, toast, openDialog, confirmDialog, uploadPhoto, shrinkImage, textOn, legoSetNumbers, brickwatchUrl } from './lib.js';
+import { CLIENT_ID, h, flat, icon, api, ApiError, setUnauthorizedHandler, money, num, daysUntil, fmtDate, expiryText, debounce, toast, openDialog, confirmDialog, uploadPhoto, shrinkImage, textOn, legoSetNumber, brickwatchUrl } from './lib.js';
 import { nfcSupported, readTag, linkTag } from './nfc.js';
 import { qrSvg } from './qr.js';
 
 const app = document.getElementById('app');
 const S = { me: null, tags: [], version: '', ai: false, aiFile: null };
 let routeToken = 0;
+// Klein Lego-poppetjeshoofd (eigen tekening) voor de Brickwatch-link.
+const LEGO_HEAD = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><g stroke="#1f2937" stroke-width="2" stroke-linejoin="round"><rect x="11" y="2" width="10" height="5" rx="1" fill="#f7c600"/><rect x="11" y="25" width="10" height="5" rx="1" fill="#f7c600"/><rect x="4" y="6" width="24" height="20" rx="6" fill="#ffd500"/></g><circle cx="12" cy="14" r="1.8" fill="#1f2937"/><circle cx="20" cy="14" r="1.8" fill="#1f2937"/><path d="M11 18.5q5 4 10 0" fill="none" stroke="#1f2937" stroke-width="2" stroke-linecap="round"/></svg>');
 let refresh = null; // wordt door de actieve view ingesteld voor live-updates
 let events = null;
 
@@ -896,11 +898,13 @@ async function viewThing(id, q, token) {
     legoHint.replaceChildren(...flat(m && h('button', { type: 'button', class: 'btn sm lego-btn', onclick: () => fillLego(m[1]) }, icon('box'), `Lego-set ${m[1]} opzoeken`)));
   };
   nameI.addEventListener('input', drawLego);
-  // Lego-tag (of een subtag ervan) en een setnummer in de naam? Dan een link naar Brickwatch.
-  const brickHint = h('div');
+  // Lego-tag (of een subtag ervan) en een setnummer in de naam? Dan een klein Lego-icoon achter de naam,
+  // dat naar Brickwatch linkt. Zonder link neemt de naam de volle breedte.
+  const brickHint = h('a', { class: 'brick-link', target: '_blank', rel: 'noopener' }, h('img', { src: LEGO_HEAD, alt: '', width: 26, height: 26 }));
   const drawBrick = () => {
-    const nums = f.tag_ids.some(isLegoTag) ? legoSetNumbers(f.name) : [];
-    brickHint.replaceChildren(...nums.map((n) => h('a', { class: 'btn sm brick-link', href: brickwatchUrl(n), target: '_blank', rel: 'noopener' }, icon('box'), `Brickwatch ${n}`)));
+    const n = f.tag_ids.some(isLegoTag) ? legoSetNumber(f.name) : null;
+    brickHint.hidden = !n;
+    if (n) { brickHint.href = brickwatchUrl(n); brickHint.title = `Set ${n} op Brickwatch`; brickHint.setAttribute('aria-label', `Set ${n} op Brickwatch`); }
   };
   nameI.addEventListener('input', drawBrick);
   const fillLego = async (num) => {
@@ -1130,7 +1134,7 @@ async function viewThing(id, q, token) {
 
   const form = h('form', { class: 'card', onsubmit: save },
     typeSeg,
-    h('div', { class: 'field' }, h('label', {}, 'Naam'), nameI, legoHint, brickHint, boxHint),
+    h('div', { class: 'field' }, h('label', {}, 'Naam'), h('div', { class: 'name-row' }, nameI, brickHint), legoHint, boxHint),
     h('div', { class: 'field' }, h('label', {}, 'Omschrijving'), descI),
     h('div', { class: 'field' }, h('span', { class: 'label' }, 'Locatie'), locBtn),
     h('div', { class: 'grid2' }, qtyF, minF),
