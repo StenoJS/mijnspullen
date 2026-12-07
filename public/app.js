@@ -552,8 +552,8 @@ function addDialog(parent) {
 }
 
 // ============ zoeken ============
-// Tagfilter: de gekozen tags (elk met ×), de 3 meest gebruikte hoofdtags om toe te voegen en "Tags…" met de
-// doorzoekbare kiezer, waarin je meerdere tags aanvinkt. Bij 2+ tags: "Alle tags" (EN, standaard) of "Eén van" (OF).
+// Tagfilter: de gekozen tags (elk met ×), "Tags…" met de doorzoekbare kiezer en de 3 meest gebruikte hoofdtags om
+// toe te voegen; in de kiezer vink je meerdere tags aan. Bij 2+ tags: "Alle tags" (EN, standaard) of "Eén van" (OF).
 function tagFilterChips(state, chip, redraw) {
   const active = state.tags.map(Number).map(tagById).filter(Boolean);
   const isOn = (id) => active.some((t) => t.id === id);
@@ -561,8 +561,8 @@ function tagFilterChips(state, chip, redraw) {
   return [
     active.map((t) => h('button', { class: 'chip on', title: 'Tag uit het filter halen', onclick: () => { state.tags = state.tags.filter((x) => Number(x) !== t.id); redraw(); } }, h('span', { class: 'dot', style: `background:${t.color}` }), tagPath(t), ' ×')),
     active.length > 1 && chip(state.tagmode === 'any' ? 'Eén van deze tags' : 'Alle tags samen', false, () => { state.tagmode = state.tagmode === 'any' ? '' : 'any'; }),
-    top.map((t) => chip(active.length ? '+ ' + t.name : t.name, false, () => { state.tags = [...state.tags, String(t.id)]; }, t.color)),
     S.tags.length > top.length + active.length && h('button', { class: 'chip', onclick: async () => { const ids = await tagPicker({ selected: active.map((t) => t.id), title: 'Filter op tags' }); if (ids) { state.tags = ids.map(String); redraw(); } } }, icon('tag'), active.length ? 'Tags…' : 'Alle tags…'),
+    top.map((t) => chip(active.length ? '+ ' + t.name : t.name, false, () => { state.tags = [...state.tags, String(t.id)]; }, t.color)),
   ];
 }
 
@@ -575,7 +575,7 @@ async function viewSearch(q, token) {
   const main = shell('Zoeken', { tab: 'search', actions: [sb, scanBtn(null)] });
   const results = h('div', { class: 'list' });
   const input = h('input', { type: 'search', placeholder: 'Naam, omschrijving, barcode of tag…', value: state.q, 'aria-label': 'Zoeken' });
-  const chipBox = h('div', { class: 'chips' });
+  const chipBox = h('div', { class: 'filters' });
   const run = async () => {
     const p = new URLSearchParams();
     if (state.q) p.set('q', state.q);
@@ -593,18 +593,44 @@ async function viewSearch(q, token) {
     if (stale(token)) return;
     results.replaceChildren(...(r.things.length ? resultRows(r.things) : [h('div', { class: 'empty' }, 'Niets gevonden.')]));
   };
+  // Filters in drie nette rijen (Filter, Tags, Staat), elk één regel die opzij scrollt; gekozen filters vooraan.
+  // Zodra er zoektekst staat, klappen ze in tot één compacte regel met alleen de gekozen filters (die blijven actief)
+  // en een knop "Filters" om alles weer te tonen. Met een lege zoekbalk staat alles weer in beeld.
+  let showAll = false;
+  const activeCount = () => [state.low, state.expiring, state.favourite, state.lent].filter(Boolean).length + state.tags.length + state.cond.length;
   const drawChips = () => {
-    const chip = (label, on, fn, dot) => h('button', { class: 'chip' + (on ? ' on' : ''), onclick: () => { fn(); drawChips(); run().catch((e) => toast(e.message, true)); } }, dot && h('span', { class: 'dot', style: `background:${dot}` }), label);
-    chipBox.replaceChildren(...flat(
+    const chip = (label, on, fn, dot) => h('button', { class: 'chip' + (on ? ' on' : ''), onclick: () => { fn(); drawChips(); run().catch((e) => toast(e.message, true)); } }, dot && h('span', { class: 'dot', style: `background:${dot}` }), label, on && ' ×');
+    const onFirst = (list) => { const l = flat(list); return [...l.filter((c) => c.classList.contains('on')), ...l.filter((c) => !c.classList.contains('on'))]; };
+    const general = onFirst([
       chip('Bijna op', state.low, () => { state.low = !state.low; }),
       chip('Verloopt ≤ 30 d', state.expiring === '30', () => { state.expiring = state.expiring === '30' ? '' : '30'; }),
       chip('★ Favoriet', state.favourite, () => { state.favourite = !state.favourite; }),
-      chip('Uitgeleend', state.lent, () => { state.lent = !state.lent; }),
-      tagFilterChips(state, chip, () => { drawChips(); run().catch((e) => toast(e.message, true)); }),
-      // Staten staan tussen de tags, als vaste tags met een gekleurd bolletje; te combineren met gewone tags.
-      CONDITIONS.map(([k, lbl]) => chip(lbl, state.cond.includes(k), () => { state.cond = state.cond.includes(k) ? state.cond.filter((x) => x !== k) : [...state.cond, k]; }, COND_COLOR[k]))));
+      chip('Uitgeleend', state.lent, () => { state.lent = !state.lent; })]);
+    const tags = flat(tagFilterChips(state, chip, () => { drawChips(); run().catch((e) => toast(e.message, true)); }));
+    // Staten staan als vaste tags met een gekleurd bolletje; te combineren met gewone tags.
+    const conds = onFirst(CONDITIONS.map(([k, lbl]) => chip(lbl, state.cond.includes(k), () => { state.cond = state.cond.includes(k) ? state.cond.filter((x) => x !== k) : [...state.cond, k]; }, COND_COLOR[k])));
+    const n = activeCount();
+    if (state.q && !showAll) {
+      const on = [...general, ...tags, ...conds].filter((c) => c.classList.contains('on'));
+      if (state.tags.length > 1) on.push(h('span', { class: 'chip-note' }, state.tagmode === 'any' ? 'één van' : 'alle samen'));
+      chipBox.className = 'filters compact';
+      chipBox.replaceChildren(h('div', { class: 'chip-row' },
+        h('button', { class: 'chip sm more', 'aria-expanded': 'false', onclick: () => { showAll = true; drawChips(); } }, icon('filter'), n ? `Filters (${n})` : 'Filters'),
+        ...on.map((c) => { c.classList.add('sm'); return c; })));
+      return;
+    }
+    const row = (label, kids) => kids.length && h('div', { class: 'chip-row' }, h('span', { class: 'chip-label' }, label), ...kids);
+    chipBox.className = 'filters';
+    chipBox.replaceChildren(...flat(
+      row('Filter', general), row('Tags', tags), row('Staat', conds),
+      state.q && h('button', { class: 'chip sm more', 'aria-expanded': 'true', onclick: () => { showAll = false; drawChips(); } }, 'Minder filters')));
   };
-  input.addEventListener('input', debounce(() => { state.q = input.value.trim(); run().catch((e) => toast(e.message, true)); }, 250));
+  let typed = !!state.q;
+  input.addEventListener('input', debounce(() => {
+    state.q = input.value.trim();
+    if (!!state.q !== typed) { typed = !!state.q; showAll = false; drawChips(); }
+    run().catch((e) => toast(e.message, true));
+  }, 250));
   main.append(h('div', { class: 'search' }, icon('search'), input), chipBox, results, barBox);
   drawChips();
   refresh = () => run().catch(() => {});

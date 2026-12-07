@@ -2,6 +2,15 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.8.0 — rustiger filters bij Zoeken (2026-12-07)
+
+- **Filters wijken bij typen.** Zodra je iets in het zoekveld typt, klappen de filters in tot één smalle regel met
+  alleen de gekozen filters (die blijven actief) en een knop *Filters (n)* om alles weer te tonen. Lege zoekbalk: alles
+  is weer zichtbaar.
+- **Netter overzicht.** De filters staan in drie rijen (*Filter*, *Tags*, *Staat*) van één regel die opzij scrollt, in
+  plaats van vijf regels door elkaar. Gekozen filters staan vooraan en hebben een ×. *Alle tags…* staat direct na de
+  gekozen tags. Op een breed scherm lopen de rijen gewoon door naar de volgende regel.
+
 ## 1.7.1 — Brickwatch als klein Lego-icoon (2026-12-07)
 
 - **Klein icoon in plaats van knop.** De link naar Brickwatch is nu een klein Lego-hoofdje achter het naamveld. Tik
