@@ -6,7 +6,7 @@ const app = document.getElementById('app');
 const S = { me: null, tags: [], version: '', ai: false, aiFile: null };
 let routeToken = 0;
 // Klein Lego-poppetjeshoofd (eigen tekening) voor de Brickwatch-link.
-const LEGO_HEAD = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><g stroke="#1f2937" stroke-width="2" stroke-linejoin="round"><rect x="8.5" y="1.5" width="15" height="5" rx="1" fill="#f2c300"/><rect x="8.5" y="25.5" width="15" height="5" rx="1" fill="#f2c300"/><rect x="3" y="5.5" width="26" height="21" rx="6" fill="#ffd500"/></g><path d="M10.5 13q2 -1.6 4 0" fill="none" stroke="#1f2937" stroke-width="2" stroke-linecap="round"/><circle cx="20.5" cy="13.5" r="2" fill="#1f2937"/><path d="M10.5 18.5q6 4.5 11 -0.5" fill="none" stroke="#1f2937" stroke-width="2" stroke-linecap="round"/></svg>');
+const LEGO_HEAD = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><g stroke="#1f2937" stroke-width="2" stroke-linejoin="round"><rect x="8.5" y="1.5" width="15" height="5" rx="1" fill="#f2c300"/><rect x="8.5" y="25.5" width="15" height="5" rx="1" fill="#f2c300"/><rect x="3" y="5.5" width="26" height="21" rx="6" fill="#ffd500"/></g><path d="M10.5 13q2 -1.6 4 0" fill="none" stroke="#1f2937" stroke-width="2" stroke-linecap="round"/><circle cx="20.5" cy="13.5" r="2" fill="#1f2937"/><path d="M11.6 18.6q4.8 3.6 8.8 -0.4" fill="none" stroke="#1f2937" stroke-width="2" stroke-linecap="round"/></svg>');
 let refresh = null; // wordt door de actieve view ingesteld voor live-updates
 let events = null;
 
