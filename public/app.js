@@ -900,7 +900,7 @@ async function viewThing(id, q, token) {
   nameI.addEventListener('input', drawLego);
   // Lego-tag (of een subtag ervan) en een setnummer in de naam? Dan een klein Lego-icoon achter de naam,
   // dat naar Brickwatch linkt. Zonder link neemt de naam de volle breedte.
-  const brickHint = h('a', { class: 'brick-link', target: '_blank', rel: 'noopener' }, h('img', { src: LEGO_HEAD, alt: '', width: 30, height: 30 }));
+  const brickHint = h('a', { class: 'brick-link', target: '_blank', rel: 'noopener' }, h('img', { src: LEGO_HEAD, alt: '' }));
   const drawBrick = () => {
     const n = f.tag_ids.some(isLegoTag) ? legoSetNumber(f.name) : null;
     brickHint.hidden = !n;
