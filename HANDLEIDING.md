@@ -78,12 +78,16 @@ Tags zijn labels zoals *Kerst*, *Lego* of *Keuken*. Een tag kan subtags hebben (
 Het zoekveld op het startscherm zoekt al tijdens het typen in naam, omschrijving, notities, barcode en tagnamen.
 **Zoeken** heeft daarnaast filters: bijna op, verloopt binnenkort, favoriet, uitgeleend, staat (nieuw in doos,
 geopend, gebouwd, los/incompleet, lege doos; meerdere tegelijk geeft alles met één van die staten) en per tag.
+De filters staan in drie rijen: *Filter* (bijna op, verloopt, favoriet, uitgeleend), *Tags* en *Staat*. Elke rij is
+één regel; veeg opzij voor meer. Gekozen filters staan vooraan en hebben een ×.
+Zodra je iets typt, klappen de filters in tot één smalle regel met alleen wat je gekozen hebt (die blijven gewoon
+actief). Tik op *Filters* om alles weer te zien, of maak de zoekbalk leeg.
 Onder elk resultaat staat waar het ligt. Is de regel te lang, dan wordt het begin ingekort en blijft de plek
 zelf (bijvoorbeeld **Doos 126**) altijd heel en vet zichtbaar: *Opslagr… › **Doos 126***. Op de computer zie je
 het volledige pad als je er met de muis op gaat staan.
 
 Je kunt op **meerdere tags tegelijk** filteren: tik een tag aan en daarna nog een (*+ naam*), of vink er meerdere aan
-via *Alle tags…*. Standaard zie je alleen items met **alle** gekozen tags (bijvoorbeeld *Kerst* én *Zolder*). Tik op
+via *Alle tags…* (vooraan in de rij Tags). Standaard zie je alleen items met **alle** gekozen tags (bijvoorbeeld *Kerst* én *Zolder*). Tik op
 *Alle tags samen* om te wisselen naar *Eén van deze tags*. Een gekozen tag haal je weg met ×.
 
 ## Scannen, NFC en labels
