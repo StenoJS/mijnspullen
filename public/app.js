@@ -96,7 +96,8 @@ function shell(title, opts = {}) {
   const main = h('main');
   const back = opts.back != null && h('a', { class: 'btn icon ghost', href: opts.back, 'aria-label': 'Terug', onclick: (e) => { if (isPrev(opts.back)) { e.preventDefault(); history.back(); } } }, icon('back'));
   const crowded = flat(opts.actions).length >= 5; // titel dan op een eigen regel
-  const nav = [['#/', 'home', 'Spullen', (r) => r === 'home'], ['#/search', 'search', 'Zoeken', (r) => r === 'search'], ['#/tags', 'tag', 'Tags', (r) => r === 'tags'], ['#/more', 'more', 'Meer', (r) => r === 'more']];
+  // Tab Zoeken opent je laatste zoekopdracht weer; sta je al op Zoeken, dan begint de tab een lege zoekopdracht.
+  const nav = [['#/', 'home', 'Spullen', (r) => r === 'home'], [opts.tab === 'search' ? '#/search' : lastSearch, 'search', 'Zoeken', (r) => r === 'search'], ['#/tags', 'tag', 'Tags', (r) => r === 'tags'], ['#/more', 'more', 'Meer', (r) => r === 'more']];
   app.replaceChildren(h('div', { class: 'shell' },
     h('header', { class: 'topbar' + (crowded ? ' crowded' : '') }, back, h('h1', {}, title), crowded && h('span', { class: 'spacer' }), opts.actions),
     main,
@@ -116,6 +117,8 @@ function shell(title, opts = {}) {
 const scrollPos = new Map();
 const navStack = []; // adressen in de volgorde waarin je ze bezocht, zoals de browsergeschiedenis
 let restoreY = 0;
+let lastSearch = '#/search'; // laatste zoekopdracht (tekst + filters), voor terug en de tab Zoeken
+const prevHref = () => (navStack.length > 1 ? navStack[navStack.length - 2] : null);
 let shellFor = 0;
 const here = () => normHash(location.hash);
 function normHash(x) { return !x || x === '#' ? '#/' : x; }
@@ -588,6 +591,7 @@ async function viewSearch(q, token) {
     if (state.cond.length) p.set('condition', state.cond.join(','));
     history.replaceState(null, '', '#/search' + (p.toString() ? '?' + p : ''));
     navStack[navStack.length - 1] = here();
+    lastSearch = here();
     p.set('sort', state.expiring ? 'expires' : 'name');
     const r = await api('GET', '/api/things?' + p);
     if (stale(token)) return;
@@ -899,8 +903,12 @@ async function viewThing(id, q, token) {
   let images = isNew ? [] : t.images.slice();
   let dirty = false;
 
-  const back = f.path.length ? `#/c/${f.path[f.path.length - 1].id}` : '#/';
-  const main = shell(isNew ? (f.is_container ? 'Nieuwe container' : 'Nieuw item') : f.name, { back: isNew ? back : (t.is_container ? `#/c/${t.id}` : back), tab: 'home' });
+  // Kwam je hier vanuit een zoekopdracht (Zoeken of het zoekveld op het startscherm), dan gaan terug, opslaan en
+  // verwijderen daar weer naartoe, met dezelfde zoektekst, filters en scrollpositie.
+  const prev = prevHref();
+  const fromSearch = !isNew && !!prev && (prev.startsWith('#/search') || (prev === '#/' && !!homeQ));
+  const back = fromSearch ? prev : f.path.length ? `#/c/${f.path[f.path.length - 1].id}` : '#/';
+  const main = shell(isNew ? (f.is_container ? 'Nieuwe container' : 'Nieuw item') : f.name, { back: isNew || fromSearch ? back : (t.is_container ? `#/c/${t.id}` : back), tab: fromSearch && prev.startsWith('#/search') ? 'search' : 'home' });
   const bannerBox = h('div');
   const err = h('div', { class: 'error', role: 'alert' });
   const inp = (key, attrs = {}) => h('input', { value: f[key] ?? '', oninput: (e) => { f[key] = e.target.value; dirty = true; }, ...attrs });
@@ -1019,6 +1027,18 @@ async function viewThing(id, q, token) {
       toast('Tags opgeslagen');
     } catch (ex) { f.tag_ids = prev; drawTags(); toast(ex.message, true); }
   };
+  // Bestaand item: de staat (zoals Nieuw in doos) slaat ook meteen op, net als tags.
+  const setCondition = async (c) => {
+    const prev = f.condition || null;
+    f.condition = c;
+    if (isNew) { dirty = true; return; }
+    try {
+      const r = await api('PATCH', `/api/things/${id}`, { condition: c });
+      ownChange(r.thing.version);
+      t.condition = r.thing.condition;
+      toast(c ? `Staat: ${condName(c)}` : 'Staat leeggemaakt');
+    } catch (ex) { f.condition = prev; condF.lastChild.replaceWith(condChips(prev, setCondition)); toast(ex.message, true); }
+  };
   const drawTags = () => {
     const sel = f.tag_ids.map(tagById).filter(Boolean);
     const sugg = [...suggestPool, ...[...S.tags].sort((a, b) => (b.use_count || 0) - (a.use_count || 0)).map((g) => g.id)]
@@ -1112,7 +1132,7 @@ async function viewThing(id, q, token) {
           try { await api('PATCH', `/api/things/${id}`, { lent_to: '', version: t.version }); toast(`"${t.name}" is terug`); dirty = false; route(); } catch (ex) { toast(ex.message, true); }
         } }, icon('undo'), 'Is terug'))));
   const listBtn = h('button', { type: 'button', class: 'btn sm' + (f.on_list ? ' primary' : ''), onclick: (e) => { f.on_list = !f.on_list; dirty = true; e.currentTarget.classList.toggle('primary', !!f.on_list); } }, icon('cart'), 'Op de lijst');
-  const condF = h('div', { class: 'field' }, h('span', { class: 'label' }, 'Staat'), condChips(f.condition || null, (c) => { f.condition = c; dirty = true; }));
+  const condF = h('div', { class: 'field' }, h('span', { class: 'label' }, 'Staat'), condChips(f.condition || null, setCondition));
   itemOnly.push(lendBox, listBtn, condF);
   if (f.is_container) [lendBox, listBtn, condF].forEach((el) => { el.style.display = 'none'; });
   const favBtn = h('button', { type: 'button', class: 'btn sm', onclick: (e) => { f.favourite = !f.favourite; dirty = true; e.currentTarget.classList.toggle('primary', f.favourite); } }, icon('star'), 'Favoriet');
@@ -1139,7 +1159,7 @@ async function viewThing(id, q, token) {
           const r = await api('PATCH', `/api/things/${id}`, { ...body, version: t.version });
           dirty = false; toast('Opgeslagen');
           t = r.thing;
-          goTo(t.is_container ? `#/c/${id}` : (t.parent_id ? `#/c/${t.parent_id}` : '#/'));
+          goTo(fromSearch ? back : t.is_container ? `#/c/${id}` : (t.parent_id ? `#/c/${t.parent_id}` : '#/'));
         } catch (ex) {
           if (ex.status !== 409) throw ex;
           const choice = await openDialog((close) => h('div', { class: 'dlg' }, h('h2', {}, 'Conflict'),
