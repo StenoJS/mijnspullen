@@ -37,7 +37,7 @@ wijzigingen van anderen verschijnen meteen. Open de app op https://spullen.steno
   nieuwe plek al een gelijknamig item ligt.
 - **Staat**: bij een item kies je *Nieuw in doos*, *Geopend*, *Gebouwd*, *Los/incompleet* of *Lege doos* (alleen de doos, zonder inhoud). Tik nog eens op de
   gekozen staat om hem weer leeg (onbekend) te maken. De staat staat in de lijst als een vaste tag in een eigen
-  kleur vóór je gewone tags (nieuw in doos heet daar kort **Nieuw**). Je bewerkt hem bij het item, niet onder *Tags*. Voor veel items tegelijk: selecteren en *Staat*. Containers hebben geen staat.
+  kleur vóór je gewone tags (nieuw in doos heet daar kort **Nieuw**). Je bewerkt hem bij het item, niet onder *Tags*. Bij een bestaand item wordt de staat meteen opgeslagen, net als tags. Voor veel items tegelijk: selecteren en *Staat*. Containers hebben geen staat.
   Neem je ze allemaal mee, gebruik dan gewoon *Locatie*.
 - **Favorieten**: de ster bij een item. De ster in de bovenbalk toont alleen favorieten op de huidige plek en eronder.
 - Bewerkt iemand anders hetzelfde item op hetzelfde moment, dan waarschuwt de app in plaats van stilletjes te overschrijven.
@@ -85,6 +85,9 @@ actief). Tik op *Filters* om alles weer te zien, of maak de zoekbalk leeg.
 Onder elk resultaat staat waar het ligt. Is de regel te lang, dan wordt het begin ingekort en blijft de plek
 zelf (bijvoorbeeld **Doos 126**) altijd heel en vet zichtbaar: *Opslagr… › **Doos 126***. Op de computer zie je
 het volledige pad als je er met de muis op gaat staan.
+Open je een item vanuit je zoekresultaten, dan brengen de terugpijl, *Opslaan* en *Verwijderen* je terug naar dezelfde
+zoekopdracht: zoektekst, filters en scrollpositie blijven staan. Ook de tab **Zoeken** opent je laatste zoekopdracht
+weer; tik er nog eens op (als je al op Zoeken staat) voor een lege zoekopdracht.
 
 Je kunt op **meerdere tags tegelijk** filteren: tik een tag aan en daarna nog een (*+ naam*), of vink er meerdere aan
 via *Alle tags…* (vooraan in de rij Tags). Standaard zie je alleen items met **alle** gekozen tags (bijvoorbeeld *Kerst* én *Zolder*). Tik op

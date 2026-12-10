@@ -2,7 +2,16 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
-## 1.8.0 — rustiger filters bij Zoeken (2026-12-07)
+## 1.8.1 — zoekopdracht blijft staan, staat slaat direct op (2026-12-10)
+
+- Bugfix: **terug naar je zoekopdracht.** Open je een item vanuit Zoeken (of het zoekveld op het startscherm), dan
+  brengen de terugpijl, *Opslaan* en *Verwijderen* je terug naar dezelfde zoekopdracht, met zoektekst, tag- en
+  staat-filters en scrollpositie. Eerder ging je naar de plek van het item en was je zoekopdracht weg. De tab
+  *Zoeken* opent ook je laatste zoekopdracht weer; nog een keer tikken geeft een lege.
+- Bugfix: **staat slaat direct op.** *Nieuw in doos* (en de andere staten) aan- of uitzetten bij een bestaand item
+  wordt meteen opgeslagen, net als tags. Je hoeft niet meer op *Opslaan* te drukken.
+
+ — rustiger filters bij Zoeken (2026-12-07)
 
 - **Filters wijken bij typen.** Zodra je iets in het zoekveld typt, klappen de filters in tot één smalle regel met
   alleen de gekozen filters (die blijven actief) en een knop *Filters (n)* om alles weer te tonen. Lege zoekbalk: alles
