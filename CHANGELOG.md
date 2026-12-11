@@ -2,6 +2,13 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.9.0 — lege dozen en ruimtes verborgen bij bladeren (2026-12-11)
+
+- **Lege plekken uit beeld.** Dozen en ruimtes waar geen enkel item in staat (ook niet in dozen daarin) staan niet meer
+  in de lijst als je bladert. Onderaan zie je hoeveel er verborgen zijn, met een knop *Tonen*. Bij Zoeken, bij het
+  kiezen van een plek om te verplaatsen en bij lege dozen hergebruiken blijven ze gewoon zichtbaar. Een item met aantal
+  0 telt als inhoud.
+
 ## 1.8.1 — zoekopdracht blijft staan, staat slaat direct op (2026-12-10)
 
 - Bugfix: **terug naar je zoekopdracht.** Open je een item vanuit Zoeken (of het zoekveld op het startscherm), dan

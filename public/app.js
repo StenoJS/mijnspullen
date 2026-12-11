@@ -469,6 +469,7 @@ function swipeRow(t, row, out) {
 // ============ bladeren ============
 // Ster in de bovenbalk: alleen favorieten tonen (hier en in alles eronder). Blijft aan tot je hem weer uitzet.
 let favOnly = false;
+let showEmpty = false; // lege dozen en ruimtes bij bladeren toch tonen
 let homeQ = ''; // zoektekst op het startscherm (blijft staan bij live updates)
 async function viewBrowse(id, token) {
   const load = async () => {
@@ -517,7 +518,17 @@ async function viewBrowse(id, token) {
       main.append(h('div', { class: 'empty' }, c ? 'Hier staat nog niets.' : 'Begin met een plek, bijvoorbeeld "Huis" of "Zolder".', h('br'),
         h('a', { class: 'btn primary', href: `#/new?container=1${id ? `&parent=${id}` : ''}` }, icon('plus'), 'Nieuwe container')));
     } else {
-      main.append(h('div', { class: 'list' }, list.things.map((t) => thingRow(t, { showPath: favOnly }))));
+      // Lege dozen en ruimtes (zonder items, ook niet dieper) staan bij bladeren niet in de lijst. Onderaan staat hoeveel
+      // er verborgen zijn, met een knop om ze toch te tonen. Zoeken en verplaatsen tonen ze altijd.
+      const empties = favOnly ? [] : list.things.filter((t) => t.is_container && t.has_items === false);
+      const shown = showEmpty ? list.things : list.things.filter((t) => !empties.includes(t));
+      if (shown.length) main.append(h('div', { class: 'list' }, shown.map((t) => thingRow(t, { showPath: favOnly }))));
+      if (empties.length) {
+        const n = empties.length;
+        main.append(h('div', { class: 'filter-note empties' }, icon('folder'),
+          h('span', {}, showEmpty ? `${n} lege ${n === 1 ? 'plek' : 'plekken'} getoond` : `${n} lege ${n === 1 ? 'plek' : 'plekken'} verborgen`),
+          h('button', { class: 'btn sm ghost', onclick: () => { showEmpty = !showEmpty; load(); } }, showEmpty ? 'Verbergen' : 'Tonen')));
+      }
     }
     [...main.children].slice(browseStart).forEach((el) => { el.dataset.browse = '1'; });
     if (!c) {

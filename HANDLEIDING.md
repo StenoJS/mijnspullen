@@ -23,6 +23,10 @@ wijzigingen van anderen verschijnen meteen. Open de app op https://spullen.steno
 ## Spullen en plekken
 
 - **Containers** zijn plekken: huis, kamer, kast, doos, la. Je kunt ze onbeperkt in elkaar zetten.
+- **Lege plekken verborgen**: een doos of ruimte waar (ook dieper) geen enkel item in staat, zie je bij bladeren niet.
+  Onderaan de lijst staat dan bijvoorbeeld *3 lege plekken verborgen* met de knop *Tonen*. Bij Zoeken, bij
+  verplaatsen (plek kiezen) en bij lege dozen hergebruiken staan ze er gewoon wel. Een item met aantal 0 telt als
+  inhoud, net als een item met staat *Lege doos*: dat is een item, geen container.
 - **Items** zijn de spullen zelf. Een item heeft een naam, aantal, en naar wens een omschrijving, foto's (tot 10),
   tags, barcode, prijs, houdbaarheidsdatum, een "bijna op"-drempel en notities.
 - **Verplaatsen**: veeg de rij in de lijst naar rechts en tik **Verplaatsen**, of open het item en kies een andere
