@@ -1842,6 +1842,7 @@ async function viewTags(token) {
 // ============ Spoolman (filament) ============
 function spoolmanResultText(r) {
   const bits = [`${r.created} nieuw`, `${r.updated} bijgewerkt`, `${r.unchanged} gelijk`];
+  if (r.removed) bits.push(`${r.removed} gearchiveerd (naar prullenbak)`);
   if (r.gone) bits.push(`${r.gone} niet meer in Spoolman (blijven staan)`);
   return `${r.total} spoelen: ${bits.join(', ')}`;
 }

@@ -145,8 +145,9 @@ Onder **Meer**: profielfoto, wachtwoord wijzigen, uitloggen en API-tokens (voor 
   resterende gewicht in de omschrijving. Staat een spoel in Spoolman op een locatie die ook als container bestaat
   (zelfde naam of doosnummer), dan komt hij daar; anders onder *Filament* in een doos met de naam van de locatie. Met
   *Plekken koppelen* (`Spoolman-locatie = container`) stuur je dat zelf. Iedereen kan op *Nu syncen* tikken; zet
-  *Elk uur automatisch syncen* aan om het bij te houden. De sync verwijdert nooit iets: een lege of gearchiveerde spoel
-  krijgt aantal 0, en wat je zelf aanpast (naam, plek) blijft staan tot het in Spoolman verandert. Elk filament-item
+  *Elk uur automatisch syncen* aan om het bij te houden. Een lege spoel krijgt aantal 0; een spoel die je in Spoolman
+  archiveert gaat bij de volgende sync naar de prullenbak (30 dagen terug te halen) en komt terug als je hem in
+  Spoolman weer actief maakt. Wat je zelf aanpast (naam, plek) blijft staan tot het in Spoolman verandert. Elk filament-item
   zonder eigen foto krijgt een plaatje van een spoel in de kleur(en) uit Spoolman, zo vol als er nog op zit (per kwart).
   Dat plaatje wordt bij een nieuwe kleur of vulling vervangen; een eigen foto blijft altijd staan, en een plaatje dat
   je zelf weghaalt komt niet terug.
