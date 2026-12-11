@@ -170,8 +170,19 @@ function decorate(rows) {
     kids.set(r.parent_id, r.c);
     totals.set(r.parent_id, Math.round((r.q || 0) * 100) / 100);
   }
+  // has_items: staat er ergens in deze container (ook dieper, in dozen erin) minstens één item? Lege dozen en
+  // ruimtes verbergt de app bij bladeren; bij zoeken en verplaatsen blijven ze zichtbaar.
+  const boxIds = rows.filter((r) => r.is_container).map((r) => r.id);
+  const filled = new Set();
+  if (boxIds.length) {
+    for (const r of db.prepare(`WITH RECURSIVE d(root, id) AS (
+        SELECT id, id FROM things WHERE id IN (${boxIds.map(() => '?').join(',')})
+        UNION ALL SELECT d.root, t.id FROM things t JOIN d ON t.parent_id = d.id)
+      SELECT DISTINCT d.root FROM d JOIN things x ON x.id = d.id WHERE x.is_container = 0`).all(...boxIds)) filled.add(r.root);
+  }
   return rows.map((r) => ({
     ...r,
+    has_items: r.is_container ? filled.has(r.id) : undefined,
     is_container: !!r.is_container,
     favourite: !!r.favourite,
     tag_ids: tags.get(r.id) || [],
