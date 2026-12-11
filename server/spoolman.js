@@ -2,7 +2,7 @@
 // Spoolman-sync (1.7.0): elke spoel uit Spoolman wordt een item in Mijn Spullen. Eenrichting: Spoolman is de bron.
 // Koppeling via spoolman_links (spool-id -> item). Opnieuw syncen werkt bij in plaats van dubbel aanmaken.
 // Een veld wordt alleen bijgewerkt als het in Spoolman veranderde sinds de vorige sync; wat je zelf in Mijn Spullen
-// aanpast blijft dus staan. Er wordt nooit iets verwijderd: een lege of gearchiveerde spoel krijgt aantal 0.
+// aanpast blijft dus staan. Een lege spoel krijgt aantal 0; een gearchiveerde spoel gaat naar de prullenbak (1.11.0).
 const fs = require('node:fs');
 const path = require('node:path');
 const boxes = require('./boxes');
@@ -63,7 +63,7 @@ function parseMap(text) {
   return map;
 }
 
-function createSpoolman({ db, tx, logActivity, changed, getSetting, setSetting, fetchImpl, imgDir }) {
+function createSpoolman({ db, tx, logActivity, changed, getSetting, setSetting, fetchImpl, imgDir, removeThing }) {
   const doFetch = fetchImpl || ((...a) => fetch(...a));
   db.exec(`CREATE TABLE IF NOT EXISTS spoolman_links (
     spool_id INTEGER PRIMARY KEY,
@@ -207,10 +207,11 @@ function createSpoolman({ db, tx, logActivity, changed, getSetting, setSetting, 
     const result = tx(db, () => {
       const at = new Date().toISOString();
       const place = placer(user, at);
-      const res = { at, total: spools.length, created: 0, updated: 0, images: 0, moved: 0, unchanged: 0, skipped: 0, gone: 0, places: place.made };
+      const res = { at, total: spools.length, created: 0, updated: 0, images: 0, moved: 0, unchanged: 0, skipped: 0, gone: 0, removed: 0, places: place.made };
       const getLink = db.prepare('SELECT * FROM spoolman_links WHERE spool_id = ?');
       const setLink = db.prepare('INSERT OR REPLACE INTO spoolman_links(spool_id, thing_id, synced, synced_at) VALUES(?,?,?,?)');
       const seen = new Set();
+      const remove = [];
       for (const s of spools) {
         if (!s || !Number.isInteger(s.id)) continue;
         seen.add(s.id);
@@ -233,6 +234,9 @@ function createSpoolman({ db, tx, logActivity, changed, getSetting, setSetting, 
         }
         const cur = db.prepare('SELECT * FROM things WHERE id = ?').get(link.thing_id);
         if (!cur) { res.skipped++; continue; } // in Mijn Spullen verwijderd: niet opnieuw aanmaken
+        // 1.11.0: gearchiveerd in Spoolman = op. Het item gaat (na deze transactie) naar de prullenbak en de koppeling
+        // verdwijnt, zodat een spoel die je in Spoolman terugzet bij de volgende sync opnieuw verschijnt.
+        if (s.archived && removeThing && !cur.is_container) { remove.push({ spool_id: s.id, thing_id: cur.id, name: cur.name }); continue; }
         const prev = JSON.parse(link.synced);
         const set = {};
         for (const k of ['name', 'description', 'quantity', 'price']) if (want[k] !== prev[k] && want[k] !== cur[k]) set[k] = want[k];
@@ -256,12 +260,26 @@ function createSpoolman({ db, tx, logActivity, changed, getSetting, setSetting, 
         } else if (!img.changed) res.unchanged++;
         setLink.run(s.id, cur.id, JSON.stringify({ ...want, parent_id: parentId, image_id: img.image_id, art: img.art }), at);
       }
+      res.toRemove = remove;
       res.gone = db.prepare('SELECT spool_id FROM spoolman_links').all().filter((r) => !seen.has(r.spool_id)).length;
       if (res.created || res.updated || res.images) logActivity(user, null, 'spoolman', `${who}: Spoolman-sync, ${res.created} nieuw, ${res.updated} bijgewerkt${res.images ? `, ${res.images} spoelplaatje${res.images === 1 ? '' : 's'}` : ''}${res.gone ? `, ${res.gone} niet meer in Spoolman (blijven staan)` : ''}`);
       setSetting('spoolman_last', JSON.stringify(res));
       return res;
     });
-    if (result.created || result.updated || result.images || result.places.length) changed(user, 'thing', null);
+    // Buiten de sync-transactie: deleteThing opent zelf een transactie.
+    for (const r of result.toRemove) {
+      try {
+        removeThing(user, r.thing_id, `Spoolman-sync verwijderde "${r.name}" (spoel #${r.spool_id} gearchiveerd in Spoolman)`);
+        db.prepare('DELETE FROM spoolman_links WHERE spool_id = ?').run(r.spool_id);
+        result.removed++;
+      } catch (e) { console.error(`Spoolman-sync: verwijderen van spoel #${r.spool_id} mislukt:`, e.message); }
+    }
+    delete result.toRemove;
+    if (result.removed) {
+      logActivity(user, null, 'spoolman', `${user ? user.display_name : 'Automatische sync'}: Spoolman-sync, ${result.removed} gearchiveerde spoel${result.removed === 1 ? '' : 'en'} naar de prullenbak`);
+      setSetting('spoolman_last', JSON.stringify(result));
+    }
+    if (result.created || result.updated || result.images || result.removed || result.places.length) changed(user, 'thing', null);
     return result;
   }
 

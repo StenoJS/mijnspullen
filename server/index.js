@@ -123,7 +123,7 @@ function logActivity(user, thingId, action, summary) {
 function changed(user, kind, id, req) { broadcast({ type: 'changed', kind, id: id ?? null, by: user ? user.id : null, src: (req && req.headers['x-client-id']) || null }); }
 const metaGet = (key) => { const r = db.prepare('SELECT value FROM meta WHERE key = ?').get(key); return r ? r.value : null; };
 const metaSet = (key, v) => (v ? db.prepare('INSERT OR REPLACE INTO meta(key, value) VALUES(?, ?)').run(key, v) : db.prepare('DELETE FROM meta WHERE key = ?').run(key));
-const spoolman = createSpoolman({ db, tx, logActivity, changed, getSetting: metaGet, setSetting: metaSet, imgDir: path.join(DATA_DIR, 'images') });
+const spoolman = createSpoolman({ db, tx, logActivity, changed, getSetting: metaGet, setSetting: metaSet, imgDir: path.join(DATA_DIR, 'images'), removeThing: (user, id, note) => deleteThing(user, id, note) });
 
 // ---------- things ----------
 function allNames() {
@@ -383,7 +383,8 @@ const TRASH_DIR = path.join(IMG_DIR, 'trash');
 fs.mkdirSync(TRASH_DIR, { recursive: true });
 const TRASH_DAYS = Math.max(1, Number(process.env.TRASH_DAYS || 30));
 const inList = (ids) => ids.map(() => '?').join(',');
-function deleteThing(user, id) {
+// user mag null zijn (automatische Spoolman-sync); note vervangt dan de standaard logregel.
+function deleteThing(user, id, note) {
   const cur = db.prepare('SELECT * FROM things WHERE id = ?').get(id);
   if (!cur) throw new HttpError(404, 'Niet gevonden');
   const ids = descendantIds(id);
@@ -395,9 +396,9 @@ function deleteThing(user, id) {
   let trashId;
   tx(db, () => {
     trashId = Number(db.prepare('INSERT INTO trash(thing_id,name,is_container,item_count,parent_id,payload,deleted_by,deleted_at) VALUES(?,?,?,?,?,?,?,?)')
-      .run(id, cur.name, cur.is_container, ids.length, cur.parent_id, JSON.stringify({ things, tags, images: imgs }), user.id, now()).lastInsertRowid);
+      .run(id, cur.name, cur.is_container, ids.length, cur.parent_id, JSON.stringify({ things, tags, images: imgs }), user ? user.id : null, now()).lastInsertRowid);
     db.prepare('DELETE FROM things WHERE id = ?').run(id); // cascade naar kinderen, tags, afbeeldingen
-    logActivity(user, null, 'delete', `${user.display_name} verwijderde "${cur.name}"${ids.length > 1 ? ` en ${ids.length - 1} onderliggende items` : ''}`);
+    logActivity(user, null, 'delete', note || `${user ? user.display_name : 'Automatisch'} verwijderde "${cur.name}"${ids.length > 1 ? ` en ${ids.length - 1} onderliggende items` : ''}`);
   });
   for (const im of imgs) for (const suffix of ['', '.thumb']) {
     try { fs.renameSync(path.join(IMG_DIR, `${im.id}${suffix}.${im.ext}`), path.join(TRASH_DIR, `${im.id}${suffix}.${im.ext}`)); } catch { /* */ }

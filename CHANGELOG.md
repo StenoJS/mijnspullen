@@ -2,6 +2,15 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.11.0 — gearchiveerde spoelen verdwijnen uit Mijn Spullen (2026-12-11)
+
+- **Op is weg.** Archiveer je een spoel in Spoolman, dan zet de volgende sync het filament-item in de prullenbak. Eerder
+  bleef het met aantal 0 op de laatste plek staan (vaak een AMS-slot). Uit de prullenbak kun je het 30 dagen
+  terughalen. Zet je de spoel in Spoolman weer actief, dan maakt de sync hem opnieuw aan.
+- Een lege spoel die nog niet gearchiveerd is, blijft zoals voorheen met aantal 0 staan. Een item dat je zelf tot
+  doos hebt gemaakt wordt nooit verwijderd. Het syncresultaat en de activiteit tonen hoeveel spoelen weg zijn.
+  Geen databasewijziging.
+
 ## 1.10.0 — filament krijgt een plaatje in de eigen kleur (2026-12-11)
 
 - **Spoelplaatjes.** De Spoolman-sync maakt voor elk filament-item zonder foto een plaatje van een spoel in de kleur
