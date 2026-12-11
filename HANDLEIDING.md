@@ -146,7 +146,10 @@ Onder **Meer**: profielfoto, wachtwoord wijzigen, uitloggen en API-tokens (voor 
   (zelfde naam of doosnummer), dan komt hij daar; anders onder *Filament* in een doos met de naam van de locatie. Met
   *Plekken koppelen* (`Spoolman-locatie = container`) stuur je dat zelf. Iedereen kan op *Nu syncen* tikken; zet
   *Elk uur automatisch syncen* aan om het bij te houden. De sync verwijdert nooit iets: een lege of gearchiveerde spoel
-  krijgt aantal 0, en wat je zelf aanpast (naam, plek) blijft staan tot het in Spoolman verandert.
+  krijgt aantal 0, en wat je zelf aanpast (naam, plek) blijft staan tot het in Spoolman verandert. Elk filament-item
+  zonder eigen foto krijgt een plaatje van een spoel in de kleur(en) uit Spoolman, zo vol als er nog op zit (per kwart).
+  Dat plaatje wordt bij een nieuwe kleur of vulling vervangen; een eigen foto blijft altijd staan, en een plaatje dat
+  je zelf weghaalt komt niet terug.
 - **Alle spullen wissen**: alleen na het typen van `WISSEN`, en altijd met een back-up vooraf.
 
 ## Iets werkt niet?

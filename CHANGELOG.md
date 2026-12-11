@@ -2,6 +2,18 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.10.0 — filament krijgt een plaatje in de eigen kleur (2026-12-11)
+
+- **Spoelplaatjes.** De Spoolman-sync maakt voor elk filament-item zonder foto een plaatje van een spoel in de kleur
+  uit Spoolman. Meerkleurig filament (zoals Silk Multi color) krijgt alle kleuren, glanzend (*Silk*) glimt meer en
+  *Matte* is mat. Hoe vol de spoel getekend is volgt het resterende gewicht in kwarten: vol, ¾, ½, ¼ of leeg. Donker
+  filament staat op een lichte spoel, zodat het zichtbaar blijft.
+- **Bijwerken.** Verandert de kleur of zakt het gewicht een kwart, dan vervangt de volgende sync het plaatje door een
+  nieuw. Alleen een plaatje dat de sync zelf maakte wordt vervangen: een eigen foto wordt nooit aangeraakt en een
+  item met een eigen foto krijgt geen plaatje. Haal je het plaatje zelf weg, dan komt het niet terug.
+- Bestaande filament-items krijgen hun plaatje bij de eerste sync na de update. De omschrijving toont bij meerkleurig
+  filament nu alle kleuren. Geen databasewijziging.
+
 ## 1.9.0 — lege dozen en ruimtes verborgen bij bladeren (2026-12-11)
 
 - **Lege plekken uit beeld.** Dozen en ruimtes waar geen enkel item in staat (ook niet in dozen daarin) staan niet meer

@@ -123,7 +123,7 @@ function logActivity(user, thingId, action, summary) {
 function changed(user, kind, id, req) { broadcast({ type: 'changed', kind, id: id ?? null, by: user ? user.id : null, src: (req && req.headers['x-client-id']) || null }); }
 const metaGet = (key) => { const r = db.prepare('SELECT value FROM meta WHERE key = ?').get(key); return r ? r.value : null; };
 const metaSet = (key, v) => (v ? db.prepare('INSERT OR REPLACE INTO meta(key, value) VALUES(?, ?)').run(key, v) : db.prepare('DELETE FROM meta WHERE key = ?').run(key));
-const spoolman = createSpoolman({ db, tx, logActivity, changed, getSetting: metaGet, setSetting: metaSet });
+const spoolman = createSpoolman({ db, tx, logActivity, changed, getSetting: metaGet, setSetting: metaSet, imgDir: path.join(DATA_DIR, 'images') });
 
 // ---------- things ----------
 function allNames() {

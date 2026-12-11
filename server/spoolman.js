@@ -3,7 +3,10 @@
 // Koppeling via spoolman_links (spool-id -> item). Opnieuw syncen werkt bij in plaats van dubbel aanmaken.
 // Een veld wordt alleen bijgewerkt als het in Spoolman veranderde sinds de vorige sync; wat je zelf in Mijn Spullen
 // aanpast blijft dus staan. Er wordt nooit iets verwijderd: een lege of gearchiveerde spoel krijgt aantal 0.
+const fs = require('node:fs');
+const path = require('node:path');
 const boxes = require('./boxes');
+const art = require('./spoolart');
 
 const DEFAULT_PARENT_NAME = 'Filament';
 const TAG_NAME = 'Filament';
@@ -34,7 +37,8 @@ function spoolFields(spool) {
     Number.isFinite(left) ? `${grams(left)}${total ? ` van ${grams(total)}` : ''} over` : null,
     clean(f.material) || null,
     f.diameter ? `${String(f.diameter).replace('.', ',')} mm` : null,
-    f.color_hex ? `kleur #${String(f.color_hex).replace(/^#/, '').toUpperCase()}` : null,
+    f.multi_color_hexes ? `kleuren ${String(f.multi_color_hexes).split(',').map((h) => `#${h.trim().replace(/^#/, '').toUpperCase()}`).join(' ')}`
+      : f.color_hex ? `kleur #${String(f.color_hex).replace(/^#/, '').toUpperCase()}` : null,
     `Spoolman #${spool.id}`,
   ].filter(Boolean);
   const empty = spool.archived || (Number.isFinite(left) && left <= 0);
@@ -59,7 +63,7 @@ function parseMap(text) {
   return map;
 }
 
-function createSpoolman({ db, tx, logActivity, changed, getSetting, setSetting, fetchImpl }) {
+function createSpoolman({ db, tx, logActivity, changed, getSetting, setSetting, fetchImpl, imgDir }) {
   const doFetch = fetchImpl || ((...a) => fetch(...a));
   db.exec(`CREATE TABLE IF NOT EXISTS spoolman_links (
     spool_id INTEGER PRIMARY KEY,
@@ -171,6 +175,27 @@ function createSpoolman({ db, tx, logActivity, changed, getSetting, setSetting, 
     return m ? [root, ensure(m.slice(0, 60), root)] : [root];
   }
 
+  // Spoelplaatje (1.10.0): alleen als het item geen eigen foto heeft. Een eerder gemaakt plaatje wordt vervangen als
+  // kleur, afwerking of vulling verandert; heb je het zelf weggehaald, dan komt het niet terug. Eigen foto's: nooit.
+  function syncImage(thingId, spool, prev, at) {
+    if (!imgDir) return { image_id: prev.image_id ?? null, art: prev.art ?? null, changed: false };
+    const a = art.spoolArt(spool);
+    const imgs = db.prepare('SELECT id, position FROM images WHERE thing_id = ? ORDER BY position, id').all(thingId);
+    const ours = prev.image_id ? imgs.find((i) => i.id === prev.image_id) : null;
+    if (prev.image_id && !ours) return { image_id: prev.image_id, art: prev.art, changed: false }; // zelf weggehaald
+    if (ours && prev.art === a.key) return { image_id: ours.id, art: a.key, changed: false };
+    if (!ours && imgs.length) return { image_id: null, art: null, changed: false }; // eigen foto('s)
+    const pos = ours ? ours.position : 0;
+    const id = Number(db.prepare("INSERT INTO images(thing_id,mime,ext,has_thumb,position,created_by,created_at) VALUES(?,'image/png','png',1,?,NULL,?)").run(thingId, pos, at).lastInsertRowid);
+    fs.writeFileSync(path.join(imgDir, `${id}.png`), art.render(a, 480));
+    fs.writeFileSync(path.join(imgDir, `${id}.thumb.png`), art.render(a, 160));
+    if (ours) {
+      db.prepare('DELETE FROM images WHERE id = ?').run(ours.id);
+      for (const f of [`${ours.id}.png`, `${ours.id}.thumb.png`]) { try { fs.unlinkSync(path.join(imgDir, f)); } catch { /* */ } }
+    }
+    return { image_id: id, art: a.key, changed: true };
+  }
+
   let running = null;
   function sync(user) {
     if (!running) running = run(user).finally(() => { running = null; });
@@ -182,7 +207,7 @@ function createSpoolman({ db, tx, logActivity, changed, getSetting, setSetting, 
     const result = tx(db, () => {
       const at = new Date().toISOString();
       const place = placer(user, at);
-      const res = { at, total: spools.length, created: 0, updated: 0, moved: 0, unchanged: 0, skipped: 0, gone: 0, places: place.made };
+      const res = { at, total: spools.length, created: 0, updated: 0, images: 0, moved: 0, unchanged: 0, skipped: 0, gone: 0, places: place.made };
       const getLink = db.prepare('SELECT * FROM spoolman_links WHERE spool_id = ?');
       const setLink = db.prepare('INSERT OR REPLACE INTO spoolman_links(spool_id, thing_id, synced, synced_at) VALUES(?,?,?,?)');
       const seen = new Set();
@@ -199,7 +224,9 @@ function createSpoolman({ db, tx, logActivity, changed, getSetting, setSetting, 
             user ? user.id : null, user ? user.id : null, at, at).lastInsertRowid);
           const ins = db.prepare('INSERT OR IGNORE INTO thing_tags(thing_id, tag_id) VALUES(?,?)');
           for (const t of tagIds(s.filament && s.filament.material)) ins.run(id, t);
-          setLink.run(s.id, id, JSON.stringify({ ...want, parent_id: parentId }), at);
+          const img = syncImage(id, s, {}, at);
+          if (img.changed) res.images++;
+          setLink.run(s.id, id, JSON.stringify({ ...want, parent_id: parentId, image_id: img.image_id, art: img.art }), at);
           logActivity(user, id, 'create', `Spoolman-sync voegde "${want.name}" toe (spoel #${s.id})`);
           res.created++;
           continue;
@@ -213,7 +240,10 @@ function createSpoolman({ db, tx, logActivity, changed, getSetting, setSetting, 
         // het neerlegde. Zelf verplaatst in Mijn Spullen? Dan blijft het daar.
         const parentId = s.archived ? prev.parent_id : place.parentFor(s.location);
         if (parentId !== prev.parent_id && cur.parent_id === prev.parent_id && parentId !== cur.parent_id) set.parent_id = parentId;
+        const img = syncImage(cur.id, s, prev, at);
+        if (img.changed) res.images++;
         const keys = Object.keys(set);
+        if (!keys.length && img.changed) db.prepare('UPDATE things SET version = version + 1, updated_at = ? WHERE id = ?').run(at, cur.id);
         if (keys.length) {
           db.prepare(`UPDATE things SET ${keys.map((k) => `${k} = ?`).join(', ')}, version = version + 1, updated_by = ?, updated_at = ? WHERE id = ?`)
             .run(...keys.map((k) => set[k]), user ? user.id : null, at, cur.id);
@@ -223,15 +253,15 @@ function createSpoolman({ db, tx, logActivity, changed, getSetting, setSetting, 
           if ('name' in set) what.push(`naam "${set.name}"`);
           if (what.length) logActivity(user, cur.id, 'update', `Spoolman-sync: "${set.name || cur.name}" ${what.join(', ')}`);
           res.updated++;
-        } else res.unchanged++;
-        setLink.run(s.id, cur.id, JSON.stringify({ ...want, parent_id: parentId }), at);
+        } else if (!img.changed) res.unchanged++;
+        setLink.run(s.id, cur.id, JSON.stringify({ ...want, parent_id: parentId, image_id: img.image_id, art: img.art }), at);
       }
       res.gone = db.prepare('SELECT spool_id FROM spoolman_links').all().filter((r) => !seen.has(r.spool_id)).length;
-      if (res.created || res.updated) logActivity(user, null, 'spoolman', `${who}: Spoolman-sync, ${res.created} nieuw, ${res.updated} bijgewerkt${res.gone ? `, ${res.gone} niet meer in Spoolman (blijven staan)` : ''}`);
+      if (res.created || res.updated || res.images) logActivity(user, null, 'spoolman', `${who}: Spoolman-sync, ${res.created} nieuw, ${res.updated} bijgewerkt${res.images ? `, ${res.images} spoelplaatje${res.images === 1 ? '' : 's'}` : ''}${res.gone ? `, ${res.gone} niet meer in Spoolman (blijven staan)` : ''}`);
       setSetting('spoolman_last', JSON.stringify(res));
       return res;
     });
-    if (result.created || result.updated || result.places.length) changed(user, 'thing', null);
+    if (result.created || result.updated || result.images || result.places.length) changed(user, 'thing', null);
     return result;
   }
 
