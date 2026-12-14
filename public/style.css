@@ -145,6 +145,9 @@ form.card, .card { background: var(--surface); border-radius: var(--radius); pad
 .photo img { width: 100%; height: 100%; object-fit: cover; }
 .photo button { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; display: grid; place-items: center; padding: 0; }
 .photo button svg { width: 14px; height: 14px; }
+.photo button.cover { right: auto; left: 4px; }
+.photo button.cover.on { background: #f5b301; color: #fff; }
+.photo button.cover.on svg { fill: currentColor; }
 .addphoto { width: 96px; height: 96px; flex: none; border-radius: 12px; border: 2px dashed var(--line); background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
 .meta { color: var(--muted); font-size: .82rem; margin: 6px 0 14px; }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; }

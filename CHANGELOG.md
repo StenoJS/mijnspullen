@@ -2,6 +2,15 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.12.0 — hoofdfoto kiezen met een sterretje (2026-12-12)
+
+- **Hoofdfoto.** Bij een item of container met meer dan één foto staat linksboven op elke foto een sterretje. Tik
+  erop en die foto wordt de hoofdfoto: hij komt vooraan te staan en is de thumbnail in lijsten, zoeken en bij dozen.
+  De hoofdfoto heeft een gele ster. Zonder keuze blijft de eerste foto de hoofdfoto, zoals voorheen.
+- Een nieuwe foto komt achteraan, dus je keuze blijft staan. Werkt ook voor spoelplaatjes en kamerfoto's: ster je een
+  eigen foto, dan schuift het spoelplaatje naar achteren (en blijft de sync het gewoon bijwerken).
+  Geen databasewijziging: de volgorde van de foto's bepaalt de hoofdfoto.
+
 ## 1.11.0 — gearchiveerde spoelen verdwijnen uit Mijn Spullen (2026-12-11)
 
 - **Op is weg.** Archiveer je een spoel in Spoolman, dan zet de volgende sync het filament-item in de prullenbak. Eerder

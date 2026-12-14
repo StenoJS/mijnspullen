@@ -872,6 +872,20 @@ route('DELETE', '/api/images/:id', USER, ({ req, params, user }) => {
   return { ok: true, thing_version: thingVersion(img.thing_id) };
 });
 
+// Hoofdfoto (1.12.0): de eerste foto (laagste position) is de foto in lijsten en bovenaan bij het item. Ster je een
+// andere foto, dan krijgt die een position vóór alle andere; de volgorde van de rest blijft gelijk. Geen schemawijziging.
+route('PUT', '/api/images/:id/cover', USER, ({ req, params, user }) => {
+  const img = db.prepare('SELECT * FROM images WHERE id = ?').get(Number(params.id));
+  if (!img) throw new HttpError(404, 'Niet gevonden');
+  const first = db.prepare('SELECT id, position FROM images WHERE thing_id = ? ORDER BY position, id LIMIT 1').get(img.thing_id);
+  if (first.id !== img.id) {
+    db.prepare('UPDATE images SET position = ? WHERE id = ?').run(first.position - 1, img.id);
+    db.prepare('UPDATE things SET version = version + 1, updated_by = ?, updated_at = ? WHERE id = ?').run(user.id, now(), img.thing_id);
+    changed(user, 'thing', img.thing_id, req);
+  }
+  return { ok: true, thing_version: thingVersion(img.thing_id) };
+});
+
 // overzicht, activiteit, export
 route('GET', '/api/stats', USER, () => {
   const s = db.prepare(`SELECT

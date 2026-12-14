@@ -29,6 +29,11 @@ wijzigingen van anderen verschijnen meteen. Open de app op https://spullen.steno
   inhoud, net als een item met staat *Lege doos*: dat is een item, geen container.
 - **Items** zijn de spullen zelf. Een item heeft een naam, aantal, en naar wens een omschrijving, foto's (tot 10),
   tags, barcode, prijs, houdbaarheidsdatum, een "bijna op"-drempel en notities.
+- **Hoofdfoto**: heeft een item of container meer dan één foto, dan staat linksboven op elke foto een sterretje. Tik
+  het sterretje op de foto die je als hoofdfoto wilt: die wordt geel, schuift vooraan en is de foto in lijsten en
+  zoekresultaten. Zonder keuze is de eerste foto de hoofdfoto. Een nieuwe foto komt achteraan, dus de hoofdfoto
+  blijft staan; verwijder je de hoofdfoto, dan wordt de volgende het. Ook een spoelplaatje of kamerfoto kun je zo
+  naar achteren zetten.
 - **Verplaatsen**: veeg de rij in de lijst naar rechts en tik **Verplaatsen**, of open het item en kies een andere
   locatie. Heb je er meer dan één, dan kies je daarna *Alle* of *Een deel…*. Een doos neemt alles mee wat erin zit.
   *Ongedaan maken* in de melding zet het terug. Voor meerdere tegelijk: selecteren en *Verplaatsen*.
