@@ -2,6 +2,13 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.13.0 — hetzelfde item op meerdere plekken (2026-12-18)
+
+- **Ook op andere plekken.** Ligt een item met dezelfde naam ook ergens anders (bijvoorbeeld na *Deel verplaatsen*:
+  1 hoofdlamp in de camper, 1 in de schuur), dan staat onder *Locatie* bij het item waar de andere liggen, met het
+  aantal per plek en het totaal. Tik op een plek om dat item te openen. Rondt de 1.1-wens "één item op meerdere
+  plekken met aantal per plek" af zonder databasewijziging: elke plek blijft een eigen item met eigen aantal.
+
 ## 1.12.0 — hoofdfoto kiezen met een sterretje (2026-12-12)
 
 - **Hoofdfoto.** Bij een item of container met meer dan één foto staat linksboven op elke foto een sterretje. Tik

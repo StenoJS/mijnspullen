@@ -267,6 +267,9 @@ function getThing(id) {
   t.images = db.prepare('SELECT id, mime, has_thumb FROM images WHERE thing_id = ? ORDER BY position, id').all(id);
   t.created_by_name = userName(row.created_by);
   t.updated_by_name = userName(row.updated_by);
+  // Hetzelfde item op andere plekken (zelfde naam, bv. na Deel verplaatsen): met aantal en plek.
+  t.elsewhere = row.is_container ? [] : db.prepare("SELECT id, quantity, parent_id FROM things WHERE id != ? AND is_container = 0 AND lower(trim(name)) = lower(trim(?)) ORDER BY id LIMIT 50")
+    .all(id, row.name).map((r) => ({ id: r.id, quantity: r.quantity, path: r.parent_id ? pathOf(names, r.parent_id) : [] }));
   return t;
 }
 function userName(id) {

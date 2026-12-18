@@ -972,6 +972,13 @@ async function viewThing(id, q, token) {
   };
   const drawLoc = () => locBtn.replaceChildren(icon('move'), f.path.length ? f.path.map((p) => p.name).join(' › ') : 'Hoofdniveau');
   drawLoc();
+  // Ligt hetzelfde item (zelfde naam) ook op andere plekken? Toon die onder de locatie, met aantal en totaal.
+  const others = (!isNew && t.elsewhere) || [];
+  const elsewhere = others.length ? h('div', { class: 'elsewhere' },
+    h('div', { class: 'same-head' }, 'Ook elders · ',
+      h('b', {}, `${num(others.reduce((s, x) => s + (Number(x.quantity) || 0), Number(t.quantity) || 0))} in totaal`)),
+    others.map((x) => h('a', { class: 'elsewhere-row', href: `#/t/${x.id}` },
+      h('span', {}, x.path.length ? x.path.map((p) => p.name).join(' › ') : 'Hoofdniveau'), h('b', {}, `${num(x.quantity)}×`)))) : null;
 
   // Nieuwe container: welke doosnummers zijn nog vrij? Tik op een nummer om de naam "Doos N" in te vullen.
   const boxHint = h('div', { class: 'box-nums' });
@@ -1194,7 +1201,7 @@ async function viewThing(id, q, token) {
     typeSeg,
     h('div', { class: 'field' }, h('label', {}, 'Naam'), h('div', { class: 'name-row' }, nameI, brickHint), legoHint, boxHint),
     h('div', { class: 'field' }, h('label', {}, 'Omschrijving'), descI),
-    h('div', { class: 'field' }, h('span', { class: 'label' }, 'Locatie'), locBtn),
+    h('div', { class: 'field' }, h('span', { class: 'label' }, 'Locatie'), locBtn, elsewhere),
     h('div', { class: 'grid2' }, qtyF, minF),
     h('div', { class: 'field' }, h('label', {}, "Foto's"), photoBox, fileI, camI),
     h('div', { class: 'field' }, h('label', {}, 'Tags'), tagBox),
