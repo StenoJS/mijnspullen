@@ -911,6 +911,7 @@ async function viewThing(id, q, token) {
   if (isNew && f.parent_id) { const p = (await api('GET', `/api/things/${f.parent_id}`).catch(() => null)); if (p) f.path = [...p.thing.path, { id: p.thing.id, name: p.thing.name }]; else f.parent_id = null; }
   const pending = []; // foto's voor een nog niet opgeslagen item
   let pendingImageUrl = null; // productfoto uit Open Food Facts, wordt na opslaan overgenomen
+  let replaceImageId = null; // bestaand item: de foto waar pendingImageUrl bij het opslaan voor in de plaats komt
   let images = isNew ? [] : t.images.slice();
   let dirty = false;
 
@@ -956,16 +957,15 @@ async function viewThing(id, q, token) {
     try {
       const { set } = await api('GET', `/api/lego/${encodeURIComponent(num)}`);
       f.name = `${set.number} ${set.name}`; nameI.value = f.name;
-      if (!f.description) { f.description = set.description; descI.value = set.description; }
+      // Opnieuw opzoeken (bijv. na een typefout) overschrijft wat er stond. Pas bij Opslaan wordt het definitief.
+      f.description = set.description; descI.value = set.description;
       let tag = S.tags.find((x) => x.name.toLowerCase() === 'lego');
       if (!tag) { await api('POST', '/api/tags', { name: 'Lego', color: '#e53935' }); await loadTags(); tag = S.tags.find((x) => x.name.toLowerCase() === 'lego'); }
       if (tag && !f.tag_ids.includes(tag.id)) f.tag_ids = [...f.tag_ids, tag.id];
       drawTags();
-      if (set.image_url && !images.length && !pending.length) {
-        if (isNew) pendingImageUrl = set.image_url;
-        else { try { const im = (await api('POST', `/api/things/${id}/images/import`, { url: set.image_url })).image; ownChange(im.thing_version); images.push(im); } catch { /* geen foto */ } }
-        drawPhotos();
-      }
+      pendingImageUrl = pending.length ? null : set.image_url || null;
+      replaceImageId = pendingImageUrl && images.length ? images[0].id : null;
+      drawPhotos();
       dirty = true; drawLego();
       toast(`${set.name} (${set.year}, ${set.pieces} onderdelen)`);
     } catch (ex) { toast(ex.message, true); }
@@ -1093,12 +1093,12 @@ async function viewThing(id, q, token) {
     e.target.value = ''; drawPhotos();
   };
   const drawPhotos = () => photoBox.replaceChildren(...flat(
-    images.map((im) => h('div', { class: 'photo', onclick: () => window.open(`/api/images/${im.id}`, '_blank') },
+    images.map((im) => h('div', { class: 'photo' + (im.id === replaceImageId ? ' replaced' : ''), title: im.id === replaceImageId ? 'Wordt bij opslaan vervangen' : null, onclick: () => window.open(`/api/images/${im.id}`, '_blank') },
       h('img', { src: `/api/images/${im.id}?thumb=1`, alt: '' }),
       images.length > 1 && h('button', { type: 'button', class: 'cover' + (im === images[0] ? ' on' : ''), 'aria-label': im === images[0] ? 'Hoofdfoto' : 'Maak hoofdfoto', 'aria-pressed': String(im === images[0]), title: im === images[0] ? 'Hoofdfoto' : 'Maak hoofdfoto', onclick: async (e) => { e.stopPropagation(); if (im === images[0]) return; try { ownChange((await api('PUT', `/api/images/${im.id}/cover`)).thing_version); images = [im, ...images.filter((x) => x !== im)]; drawPhotos(); } catch (ex) { toast(ex.message, true); } } }, icon('star')),
-      h('button', { type: 'button', 'aria-label': 'Foto verwijderen', onclick: async (e) => { e.stopPropagation(); if (!await confirmDialog('Foto verwijderen?', 'Deze foto wordt definitief verwijderd.')) return; try { ownChange((await api('DELETE', `/api/images/${im.id}`)).thing_version); images = images.filter((x) => x.id !== im.id); drawPhotos(); } catch (ex) { toast(ex.message, true); } } }, icon('x')))),
+      h('button', { type: 'button', 'aria-label': 'Foto verwijderen', onclick: async (e) => { e.stopPropagation(); if (!await confirmDialog('Foto verwijderen?', 'Deze foto wordt definitief verwijderd.')) return; try { ownChange((await api('DELETE', `/api/images/${im.id}`)).thing_version); images = images.filter((x) => x.id !== im.id); if (replaceImageId === im.id) replaceImageId = null; drawPhotos(); } catch (ex) { toast(ex.message, true); } } }, icon('x')))),
     pending.map((file, i) => h('div', { class: 'photo' }, h('img', { src: URL.createObjectURL(file), alt: '' }), h('button', { type: 'button', 'aria-label': 'Verwijderen', onclick: () => { pending.splice(i, 1); drawPhotos(); } }, icon('x')))),
-    pendingImageUrl && h('div', { class: 'photo pending-url' }, icon('image'), h('small', {}, 'productfoto'), h('button', { type: 'button', 'aria-label': 'Niet gebruiken', onclick: () => { pendingImageUrl = null; drawPhotos(); } }, icon('x'))),
+    pendingImageUrl && h('div', { class: 'photo pending-url' }, pendingImageUrl.startsWith('https://cdn.rebrickable.com/') ? h('img', { src: pendingImageUrl, alt: '' }) : icon('image'), h('small', {}, replaceImageId ? 'vervangt foto' : 'productfoto'), h('button', { type: 'button', 'aria-label': replaceImageId ? 'Oude foto houden' : 'Niet gebruiken', title: replaceImageId ? 'Oude foto houden' : 'Niet gebruiken', onclick: () => { pendingImageUrl = null; replaceImageId = null; drawPhotos(); } }, icon('x'))),
     h('button', { type: 'button', class: 'addphoto', 'aria-label': 'Foto maken', title: 'Foto maken', onclick: () => camI.click() }, icon('camera')),
     h('button', { type: 'button', class: 'addphoto', 'aria-label': 'Foto uit galerij', title: 'Uit galerij', onclick: () => fileI.click() }, icon('image')),
     S.ai && !f.is_container && h('button', { type: 'button', class: 'addphoto ai', 'aria-label': 'Herken met AI', title: 'Naam en omschrijving laten voorstellen (AI)', onclick: () => recognize() }, icon('sparkle'), h('small', {}, 'AI'))));
@@ -1157,6 +1157,12 @@ async function viewThing(id, q, token) {
   const favBtn = h('button', { type: 'button', class: 'btn sm', onclick: (e) => { f.favourite = !f.favourite; dirty = true; e.currentTarget.classList.toggle('primary', f.favourite); } }, icon('star'), 'Favoriet');
   if (f.favourite) favBtn.classList.add('primary');
 
+  // Bestaand item: na het opslaan de opgezochte foto ophalen; de server vervangt de oude pas als dat gelukt is.
+  const savePhoto = async () => {
+    if (!pendingImageUrl) return true;
+    try { await api('POST', `/api/things/${id}/images/import`, { url: pendingImageUrl, replace: replaceImageId }); return true; }
+    catch (ex) { toast(`Opgeslagen, maar de foto is niet bijgewerkt: ${ex.message}`, true); return false; }
+  };
   const save = async (ev) => {
     ev.preventDefault(); err.textContent = '';
     const body = {
@@ -1176,8 +1182,8 @@ async function viewThing(id, q, token) {
       } else {
         try {
           const r = await api('PATCH', `/api/things/${id}`, { ...body, version: t.version });
-          dirty = false; toast('Opgeslagen');
-          t = r.thing;
+          dirty = false; t = r.thing;
+          if (await savePhoto()) toast('Opgeslagen');
           goTo(fromSearch ? back : t.is_container ? `#/c/${id}` : (t.parent_id ? `#/c/${t.parent_id}` : '#/'));
         } catch (ex) {
           if (ex.status !== 409) throw ex;
@@ -1189,7 +1195,7 @@ async function viewThing(id, q, token) {
           if (choice === 'reload') { dirty = false; return route(); }
           if (choice === 'overwrite') {
             await api('PATCH', `/api/things/${id}`, { ...body, version: ex.data.current.version });
-            dirty = false; toast('Opgeslagen'); goTo(back);
+            dirty = false; if (await savePhoto()) toast('Opgeslagen'); goTo(back);
           }
         }
       }
