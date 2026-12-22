@@ -831,14 +831,24 @@ route('POST', '/api/ai/recognize', USER, async ({ req, query }) => {
   const byName = new Map(tags.map((t) => [t.name.toLowerCase(), t.id]));
   return { suggestion: { ...r, tag_ids: r.tags.map((n) => byName.get(n.toLowerCase())).filter(Boolean), new_tags: r.tags.filter((n) => !byName.has(n.toLowerCase())) } };
 });
-// Productfoto overnemen uit Open Food Facts (alleen die hosts; de server haalt hem op).
+// Productfoto overnemen uit Open Food Facts of Rebrickable (alleen die hosts; de server haalt hem op).
+// Met `replace` (foto-id) komt hij op de plek van die foto; de oude gaat pas weg als de nieuwe binnen is.
 route('POST', '/api/things/:id/images/import', USER, async ({ req, params, user }) => {
   const thingId = Number(params.id);
   if (!db.prepare('SELECT 1 FROM things WHERE id = ?').get(thingId)) throw new HttpError(404, 'Niet gevonden');
-  if (db.prepare('SELECT COUNT(*) c FROM images WHERE thing_id = ?').get(thingId).c >= MAX_IMAGES_PER_THING) throw bad(`Maximaal ${MAX_IMAGES_PER_THING} foto's per item`);
-  const img = await fetchImage(String((await readJson(req)).url || ''), MAX_IMAGE);
+  const b = await readJson(req);
+  const findOld = () => (b.replace ? db.prepare('SELECT * FROM images WHERE id = ? AND thing_id = ?').get(Number(b.replace), thingId) : null);
+  if (!findOld() && db.prepare('SELECT COUNT(*) c FROM images WHERE thing_id = ?').get(thingId).c >= MAX_IMAGES_PER_THING) throw bad(`Maximaal ${MAX_IMAGES_PER_THING} foto's per item`);
+  const img = await fetchImage(String(b.url || ''), MAX_IMAGE);
   if (!img) throw bad('Kon de productfoto niet ophalen');
-  return { image: storeImage(user, thingId, img.buf, img.mime, req) };
+  const old = findOld(); // opnieuw kijken: tijdens het ophalen kan hij al verwijderd zijn
+  const image = storeImage(user, thingId, img.buf, img.mime, req);
+  if (old) {
+    db.prepare('UPDATE images SET position = ? WHERE id = ?').run(old.position, image.id);
+    db.prepare('DELETE FROM images WHERE id = ?').run(old.id);
+    deleteImageFiles([old]);
+  }
+  return { image };
 });
 route('GET', '/api/lookup/:code', USER, async ({ params }) => ({ product: await lookupBarcode(params.code) }));
 route('PUT', '/api/images/:id/thumb', USER, async ({ req, params }) => {

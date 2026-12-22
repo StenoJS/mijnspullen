@@ -2,6 +2,16 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.13.1 — Lego opnieuw opzoeken overschrijft (2026-12-22)
+
+- **Typefout herstellen.** Zoek je bij een item opnieuw een Lego-setnummer op, dan worden naam, omschrijving en foto
+  vervangen door die van de nieuwe set. Eerder bleven een bestaande omschrijving en foto staan en moest je die eerst
+  zelf weghalen.
+- De hoofdfoto wordt vervangen, andere foto's blijven staan. Dat gebeurt pas bij *Opslaan*: tot dan is de oude foto
+  grijs en staat de nieuwe ernaast. Tik op het kruisje bij de nieuwe foto om de oude te houden. Lukt het ophalen van
+  de foto niet, dan blijft de oude staan.
+- *Lego-sets aanvullen* (Meer) laat eigen omschrijvingen en foto's zoals voorheen met rust. Geen databasewijziging.
+
 ## 1.13.0 — hetzelfde item op meerdere plekken (2026-12-18)
 
 - **Ook op andere plekken.** Ligt een item met dezelfde naam ook ergens anders (bijvoorbeeld na *Deel verplaatsen*:

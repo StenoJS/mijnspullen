@@ -143,6 +143,8 @@ form.card, .card { background: var(--surface); border-radius: var(--radius); pad
 .photos { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
 .photo { position: relative; width: 96px; height: 96px; flex: none; border-radius: 12px; overflow: hidden; background: var(--surface-2); cursor: pointer; }
 .photo img { width: 100%; height: 100%; object-fit: cover; }
+.photo.pending-url img ~ small { position: absolute; inset: auto 0 0; padding: 2px 4px; background: rgba(0,0,0,.6); color: #fff; text-align: center; }
+.photo.replaced img { opacity: .35; filter: grayscale(1); }
 .photo button { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; display: grid; place-items: center; padding: 0; }
 .photo button svg { width: 14px; height: 14px; }
 .photo button.cover { right: auto; left: 4px; }
