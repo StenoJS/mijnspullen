@@ -89,6 +89,22 @@ test('zoeken: te druk (429 met retry-after) wordt één keer opnieuw geprobeerd'
   assert.equal(n, 2);
 });
 
+test('zoeken: Commons te druk wordt opnieuw geprobeerd; blijft het druk, dan meldt de app dat er meer is', async (ctx) => {
+  let n = 0;
+  const busy = () => json({ error: { code: 'cirrussearch-too-busy-error' } });
+  const answers = { 'nl.wikipedia.org': () => json(WIKI), 'commons.wikimedia.org': () => (n++ ? json(COMMONS) : busy()) };
+  mockWeb(ctx, answers);
+  const r = (await admin('GET', '/api/image-search?q=hamer')).body;
+  assert.equal(r.results.length, 3);
+  assert.equal(r.partial, false);
+  n = 0;
+  answers['commons.wikimedia.org'] = () => { n++; return busy(); };
+  const r2 = (await admin('GET', '/api/image-search?q=hamer')).body;
+  assert.equal(r2.results.length, 2, 'Wikipedia blijft over');
+  assert.equal(r2.partial, true);
+  assert.equal(n, 4, 'niet eindeloos opnieuw');
+});
+
 test('gekozen plaatje wordt als foto bij het item bewaard; andere sites mogen niet', async (ctx) => {
   mockWeb(ctx, { 'thumb.wikimedia.org': () => Promise.resolve(new Response(PNG, { headers: { 'content-type': 'image/png' } })), 'example.com': () => Promise.resolve(new Response(PNG, { headers: { 'content-type': 'image/png' } })) });
   const t = (await admin('POST', '/api/things', { name: 'Hamer' })).body.thing;

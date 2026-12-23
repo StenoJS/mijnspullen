@@ -2,6 +2,11 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.15.1 — plaatje zoeken als Wikimedia druk is (2026-12-23)
+
+- De zoekmachine van Wikimedia Commons is soms even te druk. De app probeert het nu een paar keer opnieuw, en zegt het
+  erbij als er daardoor minder plaatjes staan. Geen databasewijziging.
+
 ## 1.15.0 — plaatje zoeken op internet (2026-12-23)
 
 - **Plaatje zoeken op internet.** Nieuwe knop *Internet* bij Foto's, voor als je niet bij het item bent om een foto te

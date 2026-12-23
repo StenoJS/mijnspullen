@@ -1768,9 +1768,9 @@ function imageSearchDialog(name) {
       if (!q) { status.textContent = 'Typ wat je zoekt, liefst één of twee algemene woorden.'; return; }
       status.textContent = 'Zoeken…';
       try {
-        const { results } = await api('GET', `/api/image-search?q=${encodeURIComponent(q)}`);
+        const { results, partial } = await api('GET', `/api/image-search?q=${encodeURIComponent(q)}`);
         if (mine !== seq) return; // intussen al iets anders gezocht
-        status.textContent = results.length ? 'Tik op een plaatje om het te gebruiken.' : 'Niets gevonden. Probeer een algemener woord, zonder merk of maat.';
+        status.textContent = partial ? 'Wikimedia is nu druk, dus dit is niet alles. Zoek straks opnieuw voor meer.' : results.length ? 'Tik op een plaatje om het te gebruiken.' : 'Niets gevonden. Probeer een algemener woord, zonder merk of maat.';
         grid.replaceChildren(...results.map((r) => h('button', { type: 'button', title: r.title, 'aria-label': r.title, onclick: () => close(r) },
           h('img', { src: r.thumb, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', onerror: (e) => e.target.parentElement.remove() }))));
       } catch (ex) { if (mine === seq) status.textContent = ex.message; }
