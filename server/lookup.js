@@ -7,16 +7,22 @@ const SOURCES = [
   'https://world.openbeautyfacts.org',
   'https://world.openproductsfacts.org',
 ];
-const IMAGE_HOSTS = /^((images|static)\.open(food|beauty|products|petfood)facts\.org|cdn\.rebrickable\.com)$/;
+const IMAGE_HOSTS = /^((images|static)\.open(food|beauty|products|petfood)facts\.org|cdn\.rebrickable\.com|(upload|thumb)\.wikimedia\.org)$/;
 const UA = `MijnSpullen/${require('../package.json').version} (self-hosted inventory; https://github.com/StenoJS/mijnspullen)`;
 const cache = new Map();
 
-async function getJson(url, ms) {
+async function getJson(url, ms, retry = true) {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), ms);
   try {
     const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: ctl.signal });
     if (r.status === 404) return { status: 0 }; // bestaat niet: geldig 'niet gevonden'
+    // Even te druk: één keer opnieuw als de server zegt dat dat zo weer mag.
+    const wait = Number(r.headers.get('retry-after'));
+    if (r.status === 429 && retry && wait > 0 && wait <= 3) {
+      await new Promise((ok) => setTimeout(ok, wait * 1000));
+      return await getJson(url, ms, false);
+    }
     if (!r.ok) return null;
     return await r.json();
   } catch { return null; } finally { clearTimeout(t); }
@@ -75,4 +81,4 @@ async function fetchImage(url, maxBytes) {
   } catch { return null; } finally { clearTimeout(t); }
 }
 
-module.exports = { lookupBarcode, fetchImage, sniffImage };
+module.exports = { lookupBarcode, getJson, fetchImage, sniffImage };

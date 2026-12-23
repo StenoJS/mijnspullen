@@ -340,3 +340,8 @@ body:has(.bulkbar) main { padding-bottom: calc(110px + var(--bulk-h, 120px)); }
 .chip.reuse img { width: 20px; height: 20px; border-radius: 4px; object-fit: cover; margin-left: -4px; }
 .chip.reuse { border-style: dashed; }
 .box-taken { color: var(--danger); font-size: .88rem; font-weight: 600; margin: 0 0 6px; }
+.addphoto.web { gap: 2px; align-content: center; }
+.addphoto.web small { font-weight: 700; font-size: .75rem; }
+.imgsearch { grid-auto-rows: max-content; overflow: auto; max-height: 50dvh; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.imgsearch button { aspect-ratio: 1; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: var(--surface-2); cursor: pointer; }
+.imgsearch img { width: 100%; height: 100%; object-fit: cover; display: block; }

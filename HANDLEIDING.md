@@ -67,6 +67,10 @@ Tik **+** op de plek waar het ligt. Je kunt kiezen uit:
   op een doos en bevestig: hij verhuist naar de plek waar je nu bent en gaat open. Nummer, foto en label blijven gelijk.
   Bij *Foto van een open doos* kies je zo'n doos ook, dan komt de inhoud erin.
 - **Foto maken, AI vult in**: maak een foto, de AI stelt naam, omschrijving, tags en aantal voor. Controleer en sla op.
+- **Plaatje zoeken op internet**: ben je niet bij het item, tik dan bij Foto's op *Internet*. De app zoekt op de naam
+  plaatjes van Wikipedia en Wikimedia Commons (ook met het Engelse woord); tik er een aan om hem te gebruiken.
+  Een kort, algemeen woord werkt het best (*hamer*, niet *Stanley hamer 450 g*). Niets bij? *Google* opent dezelfde zoekopdracht in een nieuw tabblad:
+  bewaar daar een plaatje en kies het daarna uit je galerij.
 - **Foto van een open doos of la (AI)**: één foto, en de AI maakt een lijst van alles wat erin zit. Vink af wat niet
   klopt en sla alles in één keer op.
 - **Scannen in serie**: de camera blijft open. Elke scan doet +1 bij iets wat er al is, of maakt een nieuw item met
