@@ -32,13 +32,14 @@ test('setup', async () => {
 
 const json = (o) => Promise.resolve(new Response(JSON.stringify(o), { headers: { 'content-type': 'application/json' } }));
 const UP = 'https://upload.wikimedia.org/wikipedia/commons';
+const TH = 'https://thumb.wikimedia.org/wikipedia/commons/thumb'; // verkleinde plaatjes staan op een eigen adres
 const WIKI = { query: { pages: [
-  { index: 2, title: 'Klauwhamer', thumbnail: { source: `${UP}/thumb/b/bb/Klauw.jpg/960px-Klauw.jpg` } },
-  { index: 1, title: 'Hamer', thumbnail: { source: `${UP}/thumb/a/aa/Hamer.jpg/960px-Hamer.jpg?utm_source=x` } },
+  { index: 2, title: 'Klauwhamer', thumbnail: { source: `${TH}/b/bb/Klauw.jpg/960px-Klauw.jpg` } },
+  { index: 1, title: 'Hamer (gereedschap)', langlinks: [{ lang: 'en', title: 'Hammer' }], thumbnail: { source: `${TH}/a/aa/Hamer.jpg/960px-Hamer.jpg?utm_source=x` } },
   { index: 3, title: 'Zonder foto' },
 ] } };
 const COMMONS = { query: { pages: [
-  { index: 1, title: 'File:Hamer.jpg', imageinfo: [{ thumburl: `${UP}/thumb/a/aa/Hamer.jpg/960px-Hamer.jpg` }] },
+  { index: 1, title: 'File:Hamer.jpg', imageinfo: [{ thumburl: `${TH}/a/aa/Hamer.jpg/960px-Hamer.jpg` }] },
   { index: 2, title: 'File:Klein.png', imageinfo: [{ thumburl: `${UP}/c/cc/Klein.png` }] },
   { index: 3, title: 'File:Film.gif', imageinfo: [{ thumburl: `${UP}/d/dd/Film.gif` }] },
   { index: 4, title: 'File:Elders.jpg', imageinfo: [{ thumburl: 'https://example.com/Elders.jpg' }] },
@@ -55,16 +56,17 @@ function mockWeb(ctx, answers) {
   return asked;
 }
 
-test('zoeken: Wikipedia eerst, dan Commons, zonder dubbele of onbruikbare plaatjes', async (ctx) => {
+test('zoeken: passend artikel eerst, dan Commons, dan de rest, zonder dubbele of onbruikbare plaatjes', async (ctx) => {
   const asked = mockWeb(ctx, { 'nl.wikipedia.org': () => json(WIKI), 'commons.wikimedia.org': () => json(COMMONS) });
   const r = await admin('GET', `/api/image-search?q=${encodeURIComponent('hamer: "groot" -klein')}`);
   assert.equal(r.status, 200);
   assert.deepEqual(r.body.results, [
-    { url: `${UP}/thumb/a/aa/Hamer.jpg/960px-Hamer.jpg`, thumb: `${UP}/thumb/a/aa/Hamer.jpg/250px-Hamer.jpg`, title: 'Hamer' },
-    { url: `${UP}/thumb/b/bb/Klauw.jpg/960px-Klauw.jpg`, thumb: `${UP}/thumb/b/bb/Klauw.jpg/250px-Klauw.jpg`, title: 'Klauwhamer' },
+    { url: `${TH}/a/aa/Hamer.jpg/960px-Hamer.jpg`, thumb: `${TH}/a/aa/Hamer.jpg/250px-Hamer.jpg`, title: 'Hamer (gereedschap)' },
     { url: `${UP}/c/cc/Klein.png`, thumb: `${UP}/c/cc/Klein.png`, title: 'Klein' },
+    { url: `${TH}/b/bb/Klauw.jpg/960px-Klauw.jpg`, thumb: `${TH}/b/bb/Klauw.jpg/250px-Klauw.jpg`, title: 'Klauwhamer' },
   ]);
   assert.equal(asked.find((u) => u.hostname === 'nl.wikipedia.org').searchParams.get('gsrsearch'), 'hamer groot klein');
+  assert.equal(asked.find((u) => u.hostname === 'commons.wikimedia.org').searchParams.get('gsrsearch'), 'hammer filetype:bitmap', 'Commons met de Engelse naam');
 });
 
 test('zoeken: één bron weg is genoeg, beide weg geeft een nette fout, leeg en uitgelogd mag niet', async (ctx) => {
@@ -79,10 +81,18 @@ test('zoeken: één bron weg is genoeg, beide weg geeft een nette fout, leeg en 
   assert.equal((await client()('GET', '/api/image-search?q=hamer')).status, 401);
 });
 
+test('zoeken: te druk (429 met retry-after) wordt één keer opnieuw geprobeerd', async (ctx) => {
+  let n = 0;
+  const busy = () => Promise.resolve(new Response('te druk', { status: 429, headers: { 'retry-after': '1' } }));
+  mockWeb(ctx, { 'nl.wikipedia.org': busy, 'commons.wikimedia.org': () => (n++ ? json(COMMONS) : busy()) });
+  assert.equal((await admin('GET', '/api/image-search?q=hamer')).body.results.length, 2);
+  assert.equal(n, 2);
+});
+
 test('gekozen plaatje wordt als foto bij het item bewaard; andere sites mogen niet', async (ctx) => {
-  mockWeb(ctx, { 'upload.wikimedia.org': () => Promise.resolve(new Response(PNG, { headers: { 'content-type': 'image/png' } })), 'example.com': () => Promise.resolve(new Response(PNG, { headers: { 'content-type': 'image/png' } })) });
+  mockWeb(ctx, { 'thumb.wikimedia.org': () => Promise.resolve(new Response(PNG, { headers: { 'content-type': 'image/png' } })), 'example.com': () => Promise.resolve(new Response(PNG, { headers: { 'content-type': 'image/png' } })) });
   const t = (await admin('POST', '/api/things', { name: 'Hamer' })).body.thing;
-  const r = await admin('POST', `/api/things/${t.id}/images/import`, { url: `${UP}/c/cc/Klein.png` });
+  const r = await admin('POST', `/api/things/${t.id}/images/import`, { url: `${TH}/a/aa/Hamer.jpg/960px-Hamer.jpg` });
   assert.equal(r.status, 200);
   assert.deepEqual((await admin('GET', `/api/things/${t.id}`)).body.thing.images.map((i) => i.id), [r.body.image.id]);
   assert.equal((await admin('POST', `/api/things/${t.id}/images/import`, { url: 'https://example.com/x.png' })).status, 400);

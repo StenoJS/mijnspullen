@@ -1757,7 +1757,7 @@ function tagChip(g, extra = {}) {
 function imageSearchDialog(name) {
   return openDialog((close) => {
     let seq = 0;
-    const input = h('input', { type: 'search', value: name, maxlength: 200, placeholder: 'bijv. hamer', 'aria-label': 'Zoekwoord', enterkeyhint: 'search' });
+    const input = h('input', { type: 'text', value: name, maxlength: 200, placeholder: 'bijv. hamer', 'aria-label': 'Zoekwoord', enterkeyhint: 'search' });
     const status = h('p', { class: 'meta', role: 'status', style: 'margin:0' });
     const grid = h('div', { class: 'imgsearch' });
     const google = h('a', { class: 'btn', target: '_blank', rel: 'noopener noreferrer' }, icon('link'), 'Google');
