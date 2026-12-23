@@ -16,6 +16,8 @@ const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() +
 function createJobs(db, dataDir) {
   const backupDir = path.join(dataDir, 'backups');
   fs.mkdirSync(backupDir, { recursive: true });
+  // Tijdelijke kopieën van een afgebroken volledige download (vóór 1.13.2 bleven die liggen) opruimen.
+  for (const f of fs.readdirSync(backupDir)) if (/^\.snapshot-\d+-\d+\.db$/.test(f)) { try { fs.unlinkSync(path.join(backupDir, f)); } catch { /* */ } }
 
   // ---------- back-ups ----------
   function listBackups() {
@@ -82,7 +84,10 @@ function createJobs(db, dataDir) {
     if (db.prepare("SELECT 1 FROM notified WHERE thing_id = ? AND kind = 'low'").get(thingId)) return;
     db.prepare("INSERT INTO notified(thing_id, kind, at) VALUES(?, 'low', ?)").run(thingId, new Date().toISOString());
     const d = describe(t);
-    sendHa({ event: 'low_stock', title: 'Bijna op', message: `${t.name} is bijna op (nog ${t.quantity})${d.location ? ` · ${d.location}` : ''}`, items: [d] });
+    sendHa({ event: 'low_stock', title: 'Bijna op', message: `${t.name} is bijna op (nog ${t.quantity})${d.location ? ` · ${d.location}` : ''}`, items: [d] })
+      // Home Assistant even weg? Dan niet als gemeld onthouden, zodat de volgende wijziging alsnog een melding geeft.
+      .then((r) => { if (HA_WEBHOOK_URL && !r.ok) db.prepare("DELETE FROM notified WHERE thing_id = ? AND kind = 'low'").run(thingId); })
+      .catch((e) => console.error('Bijna-op-melding mislukt:', e.message));
   }
   function expiryChanged(thingId) { db.prepare("DELETE FROM notified WHERE thing_id = ? AND kind = 'expiring'").run(thingId); }
 
@@ -131,8 +136,11 @@ function createJobs(db, dataDir) {
     } catch (e) { console.error('Back-up mislukt:', e.message); }
     if (HA_WEBHOOK_URL && done.notify !== day && nowD.getHours() >= NOTIFY_HOUR) {
       done.notify = day;
-      notifyExpiring(false).catch((e) => console.error('Houdbaarheidsmelding mislukt:', e.message));
-      notifyOverdueLending().catch((e) => console.error('Uitleenmelding mislukt:', e.message));
+      // Mislukt het versturen (Home Assistant herstart bijvoorbeeld), dan over 10 minuten opnieuw proberen.
+      const again = (what) => (e) => { console.error(`${what} mislukt:`, e.message); done.notify = null; };
+      const check = (r) => { if (!r.ok) done.notify = null; };
+      notifyExpiring(false).then(check).catch(again('Houdbaarheidsmelding'));
+      notifyOverdueLending().then(check).catch(again('Uitleenmelding'));
     }
   }
   function start() {

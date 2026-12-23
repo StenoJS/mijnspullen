@@ -6,12 +6,16 @@ const path = require('node:path');
 
 const SCHEMA_VERSION = 7;
 
+// Kleine letters zonder accenten: "Café" → "cafe". Gebruikt voor zoeken (ook in SQL, als plain(kolom)).
+const plain = (s) => (s == null ? '' : String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase());
+
 function openDb(dataDir) {
   fs.mkdirSync(path.join(dataDir, 'images'), { recursive: true });
   const db = new DatabaseSync(path.join(dataDir, 'mijn-spullen.db'));
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec('PRAGMA busy_timeout = 5000;');
+  db.function('plain', { deterministic: true }, plain); // voor zoeken zonder accenten
   migrate(db, dataDir);
   return db;
 }
@@ -236,4 +240,4 @@ function tx(db, fn) {
   }
 }
 
-module.exports = { openDb, tx, SCHEMA_VERSION };
+module.exports = { openDb, tx, plain, SCHEMA_VERSION };

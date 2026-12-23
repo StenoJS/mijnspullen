@@ -3,7 +3,8 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { openDb, tx } = require('./db');
+const { pipeline } = require('node:stream');
+const { openDb, tx, plain } = require('./db');
 const auth = require('./auth');
 const { parseCsv, rowsToRecords } = require('./csv');
 const { lookupBarcode, fetchImage, sniffImage } = require('./lookup');
@@ -57,6 +58,7 @@ const dateOrNull = (v) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(v))) throw bad('Datum moet JJJJ-MM-DD zijn');
   return String(v);
 };
+const round3 = (n) => Math.round(n * 1000) / 1000; // 0,1 + 0,2 blijft 0,3
 const bool = (v) => (v ? 1 : 0);
 const num = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
 // Vandaag in lokale tijd (TZ). SQLite's date('now') is UTC, en 'localtime' werkt niet in node:alpine (geen tzdata).
@@ -68,7 +70,9 @@ function readBody(req, limit) {
     let size = 0;
     req.on('data', (c) => {
       size += c.length;
-      if (size > limit) { reject(new HttpError(413, 'Bestand te groot')); req.destroy(); return; }
+      // Te groot: de rest wel aannemen maar weggooien, zodat de melding aankomt in plaats van "geen verbinding".
+      // Blijft er veel meer komen dan mag, dan alsnog de verbinding verbreken.
+      if (size > limit) { chunks.length = 0; reject(new HttpError(413, 'Bestand te groot')); if (size > limit * 4 + MAX_IMAGE * 4) req.destroy(); return; }
       chunks.push(c);
     });
     req.on('end', () => resolve(Buffer.concat(chunks)));
@@ -78,7 +82,10 @@ function readBody(req, limit) {
 async function readJson(req, limit = MAX_JSON) {
   const buf = await readBody(req, limit);
   if (!buf.length) return {};
-  try { return JSON.parse(buf.toString('utf8')); } catch { throw bad('Ongeldige JSON'); }
+  let v;
+  try { v = JSON.parse(buf.toString('utf8')); } catch { throw bad('Ongeldige JSON'); }
+  if (v === null || typeof v !== 'object') throw bad('Ongeldige JSON');
+  return v;
 }
 
 function send(res, status, body, headers = {}) {
@@ -93,10 +100,14 @@ function send(res, status, body, headers = {}) {
   res.end(payload);
 }
 
+// Bestand naar de browser sturen. pipeline ruimt het bestand ook op als de browser halverwege afhaakt.
+function pipeFile(file, res) { pipeline(fs.createReadStream(file), res, () => {}); return res; }
+
 function clientIp(req) {
   if (TRUST_PROXY) {
     const xf = req.headers['x-forwarded-for'];
-    if (xf) return String(xf).split(',')[0].trim();
+    // De laatste waarde is door onze eigen proxy toegevoegd; wat ervoor staat kan de bezoeker zelf verzonnen hebben.
+    if (xf) return String(xf).split(',').pop().trim();
   }
   return req.socket.remoteAddress || '';
 }
@@ -193,20 +204,21 @@ function decorate(rows) {
   }));
 }
 
+const MAX_LIST = 5000;
 function listThings(q) {
   const where = [], args = [];
   if (q.parent === 'root') where.push('t.parent_id IS NULL');
   else if (q.parent) { where.push('t.parent_id = ?'); args.push(Number(q.parent)); }
   if (q.scope) {
     const ids = descendantIds(Number(q.scope)).filter((i) => i !== Number(q.scope));
-    if (!ids.length) return [];
+    if (!ids.length) return { things: [], total: 0 };
     where.push(`t.id IN (${ids.map(() => '?').join(',')})`); args.push(...ids);
   }
   if (q.q) {
-    for (const w of String(q.q).toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8)) {
-      where.push(`(lower(t.name) LIKE ? OR lower(t.description) LIKE ? OR lower(t.notes) LIKE ? OR t.barcode LIKE ?
-        OR EXISTS (SELECT 1 FROM thing_tags tt JOIN tags g ON g.id = tt.tag_id WHERE tt.thing_id = t.id AND lower(g.name) LIKE ?))`);
-      const like = `%${w.replace(/[%_]/g, '')}%`;
+    for (const w of plain(q.q).split(/\s+/).filter(Boolean).slice(0, 8)) {
+      where.push(`(plain(t.name) LIKE ? ESCAPE '\\' OR plain(t.description) LIKE ? ESCAPE '\\' OR plain(t.notes) LIKE ? ESCAPE '\\' OR t.barcode LIKE ? ESCAPE '\\'
+        OR EXISTS (SELECT 1 FROM thing_tags tt JOIN tags g ON g.id = tt.tag_id WHERE tt.thing_id = t.id AND plain(g.name) LIKE ? ESCAPE '\\'))`);
+      const like = `%${w.replace(/[\\%_]/g, '\\$&')}%`; // % en _ letterlijk zoeken
       args.push(like, like, like, like, like);
     }
   }
@@ -230,6 +242,7 @@ function listThings(q) {
     const days = Math.max(0, Math.min(3650, Number(q.expiring) || 0));
     where.push("t.expires_on IS NOT NULL AND t.expires_on <= date(?, ?)"); args.push(today(), `+${days} days`);
   }
+  if (q.zero === '1') where.push('t.is_container = 0 AND t.quantity <= 0'); // "Heb ik nog niet"
   if (q.favourite === '1') where.push('t.favourite = 1');
   // condition=nib of condition=nib,opened; 'none' = staat onbekend.
   if (q.condition) {
@@ -252,10 +265,13 @@ function listThings(q) {
     expires: "t.expires_on IS NULL, t.expires_on ASC",
   };
   const order = sorts[q.sort] || sorts.name;
-  const limit = Math.max(1, Math.min(500, Number(q.limit) || 200));
-  const rows = db.prepare(`SELECT t.* FROM things t ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ${order} LIMIT ${limit}`).all(...args);
+  // De inhoud van één plek altijd helemaal tonen; zoeken gaat per 200 (de app vraagt er meer op als je dat wilt).
+  const limit = Math.max(1, Math.min(MAX_LIST, Number(q.limit) || (q.parent ? MAX_LIST : 200)));
+  const cond = where.length ? 'WHERE ' + where.join(' AND ') : '';
+  const rows = db.prepare(`SELECT t.* FROM things t ${cond} ORDER BY ${order} LIMIT ${limit}`).all(...args);
+  const total = rows.length < limit ? rows.length : db.prepare(`SELECT COUNT(*) c FROM things t ${cond}`).get(...args).c;
   const names = allNames();
-  return decorate(rows).map((r) => ({ ...r, path: pathOf(names, r.id).slice(0, -1) }));
+  return { things: decorate(rows).map((r) => ({ ...r, path: pathOf(names, r.id).slice(0, -1) })), total };
 }
 
 function getThing(id) {
@@ -328,10 +344,11 @@ function createThing(user, b) {
   const v = validateThingInput(b, false);
   return tx(db, () => {
     const t = now();
-    const r = db.prepare(`INSERT INTO things(parent_id,is_container,name,description,notes,quantity,min_quantity,barcode,nfc_id,price,expires_on,favourite,condition,created_by,updated_by,created_at,updated_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    const r = db.prepare(`INSERT INTO things(parent_id,is_container,name,description,notes,quantity,min_quantity,barcode,nfc_id,price,expires_on,favourite,condition,lent_to,lent_at,lent_due,on_list,created_by,updated_by,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
       v.parent_id ?? null, v.is_container ?? 0, v.name, v.description ?? '', v.notes ?? '', v.quantity ?? 1,
       v.min_quantity ?? null, v.barcode ?? null, v.nfc_id ?? null, v.price ?? null, v.expires_on ?? null, v.favourite ?? 0, v.condition ?? null,
+      v.lent_to ?? null, v.lent_to ? t : null, v.lent_to ? v.lent_due ?? null : null, v.on_list ?? 0,
       user.id, user.id, t, t);
     const id = Number(r.lastInsertRowid);
     if (v.nfc_id) releaseNfc(v.nfc_id, id);
@@ -424,6 +441,7 @@ function restoreTrash(user, trashId) {
       if (idMap.has(parent)) parent = idMap.get(parent);
       else if (parent != null && free('things', parent)) parent = null; // oude plek bestaat niet meer: hoofdniveau
       const cols = Object.keys(t).filter((k) => k !== 'id' && k !== 'parent_id');
+      if (t.nfc_id && db.prepare('SELECT 1 FROM things WHERE nfc_id = ?').get(t.nfc_id)) t.nfc_id = null; // tag is intussen ergens anders aan gekoppeld
       const useId = free('things', t.id);
       const r = db.prepare(`INSERT INTO things(${useId ? 'id,' : ''}parent_id,${cols.join(',')}) VALUES(${useId ? '?,' : ''}?,${cols.map(() => '?').join(',')})`)
         .run(...(useId ? [t.id] : []), parent, ...cols.map((k) => t[k]));
@@ -540,8 +558,7 @@ route('GET', '/api/avatars/:id', USER, ({ params, res }) => {
   const file = avatarFile(Number(params.id));
   if (!fs.existsSync(file)) throw new HttpError(404, 'Geen foto');
   res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable' });
-  fs.createReadStream(file).pipe(res);
-  return res;
+  return pipeFile(file, res);
 });
 route('POST', '/api/me/password', USER, async ({ req, user }) => {
   if (user._viaToken) throw new HttpError(403, 'Niet beschikbaar met een API-token');
@@ -580,7 +597,7 @@ route('PATCH', '/api/users/:id', ADMIN, async ({ req, params, user }) => {
 });
 
 // spullen
-route('GET', '/api/things', USER, ({ query }) => ({ things: listThings(query) }));
+route('GET', '/api/things', USER, ({ query }) => listThings(query));
 route('GET', '/api/tree', USER, () => ({ nodes: db.prepare('SELECT id, parent_id, name, is_container FROM things ORDER BY name COLLATE NOCASE').all().map((r) => ({ ...r, is_container: !!r.is_container })) }));
 route('GET', '/api/boxes/numbers', USER, () => boxes.boxNumbers(db.prepare(`SELECT c.id, c.name, c.is_container, c.parent_id, p.name AS parent_name,
   (SELECT COUNT(*) FROM things k WHERE k.parent_id = c.id) AS children,
@@ -606,10 +623,10 @@ route('POST', '/api/things/:id/adjust', USER, async ({ req, params, user }) => {
   if (!delta) throw bad('delta ontbreekt');
   const cur = db.prepare('SELECT name, quantity FROM things WHERE id = ?').get(id);
   if (!cur) throw new HttpError(404, 'Niet gevonden');
-  const nq = Math.max(0, cur.quantity + delta);
+  const nq = round3(Math.max(0, cur.quantity + delta));
   tx(db, () => {
     db.prepare('UPDATE things SET quantity = ?, version = version + 1, updated_by = ?, updated_at = ? WHERE id = ?').run(nq, user.id, now(), id);
-    logActivity(user, id, 'quantity', `${user.display_name} zette "${cur.name}" van ${cur.quantity} naar ${nq}`);
+    logActivity(user, id, 'quantity', `${user.display_name} zette "${cur.name}" van ${num(cur.quantity)} naar ${num(nq)}`);
   });
   changed(user, 'thing', id, req);
   jobs.checkLowStock(id);
@@ -623,6 +640,7 @@ route('POST', '/api/things/:id/split', USER, async ({ req, params, user }) => {
   const r = splitThing(user, id, b);
   changed(user, 'thing', null, req);
   jobs.checkLowStock(id);
+  jobs.checkLowStock(r.target_id);
   return { thing: getThing(id), target: getThing(r.target_id), merged: r.merged };
 });
 function splitThing(user, id, b) {
@@ -651,7 +669,7 @@ function splitThing(user, id, b) {
     db.prepare('UPDATE things SET quantity = ?, version = version + 1, updated_by = ?, updated_at = ? WHERE id = ?').run(left, user.id, t, id);
     if (twin) {
       targetId = twin.id;
-      db.prepare('UPDATE things SET quantity = quantity + ?, version = version + 1, updated_by = ?, updated_at = ? WHERE id = ?').run(qty, user.id, t, twin.id);
+      db.prepare('UPDATE things SET quantity = ?, version = version + 1, updated_by = ?, updated_at = ? WHERE id = ?').run(round3(twin.quantity + qty), user.id, t, twin.id);
       db.prepare('INSERT OR IGNORE INTO thing_tags(thing_id, tag_id) SELECT ?, tag_id FROM thing_tags WHERE thing_id = ?').run(twin.id, id);
     } else {
       // Kopie: geen NFC-tag (hoort bij één ding), geen meldgrens, niet uitgeleend en niet op de boodschappenlijst.
@@ -699,6 +717,7 @@ route('POST', '/api/tags', USER, async ({ req, user }) => {
 route('PATCH', '/api/tags/:id', USER, async ({ req, params, user }) => {
   const id = Number(params.id);
   const v = tagInput(await readJson(req), true);
+  if (!db.prepare('SELECT 1 FROM tags WHERE id = ?').get(id)) throw new HttpError(404, 'Tag niet gevonden');
   if ('parent_id' in v && v.parent_id != null && tagDescendants(id).includes(v.parent_id)) throw bad('Een tag kan niet onder zichzelf of een eigen subtag vallen');
   const sets = [], args = [];
   for (const f of ['name', 'color', 'parent_id']) if (f in v) { sets.push(`${f} = ?`); args.push(v[f]); }
@@ -872,8 +891,7 @@ route('GET', '/api/images/:id', USER, ({ params, query, res }) => {
   // Thumbnail gevraagd maar (nog) niet aanwezig: het origineel niet een jaar lang als thumbnail laten cachen.
   const cache = query.thumb === '1' && !useThumb ? 'private, no-cache' : 'private, max-age=31536000, immutable';
   res.writeHead(200, { 'Content-Type': img.mime, 'Cache-Control': cache });
-  fs.createReadStream(file).pipe(res);
-  return res;
+  return pipeFile(file, res);
 });
 route('DELETE', '/api/images/:id', USER, ({ req, params, user }) => {
   const img = db.prepare('SELECT * FROM images WHERE id = ?').get(Number(params.id));
@@ -1015,12 +1033,16 @@ route('POST', '/api/things/bulk', USER, async ({ req, user }) => {
 
 // ---------- dubbelen vinden en samenvoegen ----------
 const normName = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+// Elke spoel uit Spoolman is een eigen ding, ook als er drie dezelfde naast elkaar liggen: nooit samenvoegen.
+const spoolThings = () => new Set(db.prepare('SELECT thing_id FROM spoolman_links').all().map((r) => r.thing_id));
 function findDuplicates() {
   const map = allNames();
+  const spools = spoolThings();
   const pathKey = (id) => pathOf(map, id).map((p) => normName(p.name)).join('›');
   const imgCount = new Map(db.prepare('SELECT thing_id, COUNT(*) c FROM images GROUP BY thing_id').all().map((r) => [r.thing_id, r.c]));
   const groups = new Map();
   for (const t of map.values()) {
+    if (spools.has(t.id)) continue;
     const key = `${t.is_container ? 'c' : 'i'}|${t.parent_id ? pathKey(t.parent_id) : ''}|${normName(t.name)}`;
     (groups.get(key) || groups.set(key, []).get(key)).push(t.id);
   }
@@ -1049,8 +1071,8 @@ function findDuplicates() {
   const byCode = db.prepare(`SELECT barcode, GROUP_CONCAT(id) ids FROM things WHERE is_container = 0 AND barcode IS NOT NULL AND barcode != ''
     GROUP BY barcode HAVING COUNT(*) > 1`).all();
   for (const r of byCode) {
-    const ids = r.ids.split(',').map(Number);
-    if (new Set(ids.map((id) => inGroup.get(id) || `x${id}`)).size < 2) continue; // al gedekt door een naamgroep
+    const ids = r.ids.split(',').map(Number).filter((id) => !spools.has(id));
+    if (ids.length < 2 || new Set(ids.map((id) => inGroup.get(id) || `x${id}`)).size < 2) continue; // al gedekt door een naamgroep
     const rows = decorate(db.prepare(`SELECT * FROM things WHERE id IN (${inList(ids)}) ORDER BY id`).all(...ids))
       .map((t) => ({ ...t, path: pathOf(map, t.id).slice(0, -1), subtree: { count: 0, images: imgCount.get(t.id) || 0 } }));
     const best = [...rows].sort((a, b) => (b.image_ids.length - a.image_ids.length) || (a.id - b.id))[0];
@@ -1066,9 +1088,10 @@ function mergeInto(user, keep, drop, sumQty) {
   const d = db.prepare('SELECT * FROM things WHERE id = ?').get(drop);
   if (!k || !d || keep === drop) return;
   if (k.is_container) {
+    const spools = spoolThings();
     for (const child of db.prepare('SELECT * FROM things WHERE parent_id = ? ORDER BY id').all(drop)) {
-      const twin = db.prepare('SELECT * FROM things WHERE parent_id = ? AND is_container = ? ORDER BY id').all(keep, child.is_container)
-        .find((t) => normName(t.name) === normName(child.name));
+      const twin = spools.has(child.id) ? null : db.prepare('SELECT * FROM things WHERE parent_id = ? AND is_container = ? ORDER BY id').all(keep, child.is_container)
+        .find((t) => !spools.has(t.id) && normName(t.name) === normName(child.name));
       if (twin) mergeInto(user, twin.id, child.id, sumQty);
       else db.prepare('UPDATE things SET parent_id = ? WHERE id = ?').run(keep, child.id);
     }
@@ -1079,7 +1102,7 @@ function mergeInto(user, keep, drop, sumQty) {
   }
   if (d.notes && d.notes !== k.notes && !(k.notes || '').includes(d.notes)) set.notes = k.notes ? `${k.notes}\n${d.notes}` : d.notes;
   if (d.nfc_id && !k.nfc_id) { db.prepare('UPDATE things SET nfc_id = NULL WHERE id = ?').run(drop); set.nfc_id = d.nfc_id; }
-  if (sumQty && !k.is_container) set.quantity = k.quantity + d.quantity;
+  if (sumQty && !k.is_container) set.quantity = round3(k.quantity + d.quantity);
   if (d.favourite && !k.favourite) set.favourite = 1;
   if (d.on_list && !k.on_list) set.on_list = 1;
   const cols = Object.keys(set);
@@ -1092,11 +1115,14 @@ function mergeInto(user, keep, drop, sumQty) {
 function mergeGroup(user, keep, drops, sumQty) {
   const k = db.prepare('SELECT * FROM things WHERE id = ?').get(keep);
   if (!k) throw new HttpError(404, 'Het item dat moet blijven bestaat niet (meer)');
+  const spools = spoolThings();
+  if ([keep, ...drops].some((id) => spools.has(id))) throw bad('Filamentspoelen uit Spoolman kun je niet samenvoegen');
   const valid = drops.filter((id) => id !== keep && db.prepare('SELECT 1 FROM things WHERE id = ? AND is_container = ?').get(id, k.is_container));
   for (const id of valid) if (descendantIds(id).includes(keep)) throw bad('Kan een container niet samenvoegen met iets dat erin zit');
   tx(db, () => { for (const id of valid) mergeInto(user, keep, id, sumQty); });
   // Wat overblijft van de dubbelen (lege kopieën) gaat naar de prullenbak.
   const trashIds = valid.filter((id) => db.prepare('SELECT 1 FROM things WHERE id = ?').get(id)).map((id) => deleteThing(user, id));
+  jobs.checkLowStock(keep);
   logActivity(user, keep, 'merge', `${user.display_name} voegde ${valid.length} ${valid.length === 1 ? 'dubbel' : 'dubbelen'} samen in "${k.name}"`);
   return { merged: valid.length, trash_ids: trashIds };
 }
@@ -1130,7 +1156,7 @@ route('POST', '/api/things/:id/bought', USER, async ({ req, params, user }) => {
   if (!cur) throw new HttpError(404, 'Niet gevonden');
   const add = numOrNull((await readJson(req)).quantity);
   if (add == null || add < 0) throw bad('Aantal ontbreekt');
-  const nq = cur.quantity + add;
+  const nq = round3(cur.quantity + add);
   tx(db, () => {
     db.prepare('UPDATE things SET quantity = ?, on_list = 0, version = version + 1, updated_by = ?, updated_at = ? WHERE id = ?').run(nq, user.id, now(), id);
     logActivity(user, id, 'bought', `${user.display_name} kocht ${num(add)}× "${cur.name}" (nu ${num(nq)})`);
@@ -1140,7 +1166,7 @@ route('POST', '/api/things/:id/bought', USER, async ({ req, params, user }) => {
   return { thing: getThing(id) };
 });
 route('POST', '/api/shopping/send', USER, async ({ user }) => {
-  const rows = listThings({ shopping: '1', limit: 500 });
+  const rows = listThings({ shopping: '1', limit: 500 }).things;
   if (!rows.length) throw bad('De boodschappenlijst is leeg');
   const items = rows.map((t) => ({ id: t.id, name: t.name, quantity: t.quantity, min_quantity: t.min_quantity, need: t.min_quantity != null ? Math.max(1, t.min_quantity - t.quantity + 1) : 1, location: t.path.map((p) => p.name).join(' › ') }));
   const r = await jobs.sendHa({ event: 'shopping', title: 'Boodschappenlijst', message: `${user.display_name} stuurde ${items.length} ${items.length === 1 ? 'product' : 'producten'}: ${items.map((i) => i.name).join(', ')}`, items });
@@ -1173,8 +1199,10 @@ function importRecords(user, records, { dryRun, skipDuplicates }) {
   for (const c of db.prepare('SELECT id, parent_id, name FROM things WHERE is_container = 1').all()) containers.set(`${c.parent_id || 0}|${c.name.toLowerCase()}`, c.id);
   const tagIds = new Map(db.prepare('SELECT id, name FROM tags').all().map((t) => [t.name.toLowerCase(), t.id]));
   const t = now();
-  const insThing = db.prepare(`INSERT INTO things(parent_id,is_container,name,description,notes,quantity,min_quantity,barcode,price,expires_on,created_by,updated_by,created_at,updated_at)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  const insThing = db.prepare(`INSERT INTO things(parent_id,is_container,name,description,notes,quantity,min_quantity,barcode,price,expires_on,condition,created_by,updated_by,created_at,updated_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  // Staat uit de eigen export ("Nieuw in doos") of als code (nib); iets anders blijft leeg.
+  const condKey = (v) => { const s = String(v || '').trim().toLowerCase(); return (Object.entries(CONDITIONS).find(([k, n]) => k === s || n.toLowerCase() === s) || [null])[0]; };
   const ensurePath = (names) => {
     let parent = null;
     for (const raw of names) {
@@ -1182,7 +1210,7 @@ function importRecords(user, records, { dryRun, skipDuplicates }) {
       const key = `${parent || 0}|${name.toLowerCase()}`;
       let id = containers.get(key);
       if (!id) {
-        id = Number(insThing.run(parent, 1, name, '', '', 1, null, null, null, null, user.id, user.id, t, t).lastInsertRowid);
+        id = Number(insThing.run(parent, 1, name, '', '', 1, null, null, null, null, null, user.id, user.id, t, t).lastInsertRowid);
         containers.set(key, id); stats.created_containers++;
       }
       parent = id;
@@ -1203,7 +1231,7 @@ function importRecords(user, records, { dryRun, skipDuplicates }) {
           const parent = ensurePath(r.location);
           if (skipDuplicates && dup.get(r.name, parent)) { stats.skipped++; continue; }
           const q = r.quantity == null ? 1 : Math.max(0, r.quantity);
-          const id = Number(insThing.run(parent, 0, r.name.slice(0, 200), r.description.slice(0, 2000), r.notes.slice(0, 10000), q, r.min_quantity, r.barcode && r.barcode.slice(0, 100), r.price, r.expires_on, user.id, user.id, t, t).lastInsertRowid);
+          const id = Number(insThing.run(parent, 0, r.name.slice(0, 200), r.description.slice(0, 2000), r.notes.slice(0, 10000), q, r.min_quantity, r.barcode && r.barcode.slice(0, 100), r.price, r.expires_on, condKey(r.condition), user.id, user.id, t, t).lastInsertRowid);
           for (const tg of r.tags) db.prepare('INSERT OR IGNORE INTO thing_tags(thing_id, tag_id) VALUES(?,?)').run(id, tagId(tg));
           stats.created_items++;
         } catch (e) { stats.errors.push(`Regel ${r.line}: ${e.message}`); if (stats.errors.length > 50) throw e; }
@@ -1361,8 +1389,7 @@ route('GET', '/api/backups/:name', ADMIN, ({ params, res }) => {
   const file = jobs.backupFile(params.name);
   if (!file) throw new HttpError(404, 'Back-up niet gevonden');
   res.writeHead(200, { 'Content-Type': 'application/vnd.sqlite3', 'Content-Disposition': `attachment; filename="${params.name}"`, 'Content-Length': fs.statSync(file).size });
-  fs.createReadStream(file).pipe(res);
-  return res;
+  return pipeFile(file, res);
 });
 // Volledige back-up: verse database-kopie + alle foto's in één .tar
 route('GET', '/api/backup.tar', ADMIN, async ({ res }) => {
@@ -1415,7 +1442,7 @@ function serveStatic(req, res, pathname) {
     // App-code altijd hervalideren, zodat een nieuwe versie direct overal actief is; iconen mogen langer.
     'Cache-Control': /\.(html|js|css|webmanifest)$/.test(rel) ? 'no-cache' : 'public, max-age=86400',
   });
-  fs.createReadStream(file).pipe(res);
+  pipeFile(file, res);
 }
 
 const SEC_HEADERS = {
@@ -1428,8 +1455,9 @@ const SEC_HEADERS = {
 
 const server = http.createServer(async (req, res) => {
   for (const [k, v] of Object.entries(SEC_HEADERS)) res.setHeader(k, v);
-  const url = new URL(req.url, 'http://x');
   try {
+    let url;
+    try { url = new URL(req.url, 'http://x'); } catch { throw bad('Ongeldig adres'); }
     if (!url.pathname.startsWith('/api/')) return serveStatic(req, res, url.pathname);
     let matched = null, params = {};
     for (const r of routes) {
@@ -1446,6 +1474,10 @@ const server = http.createServer(async (req, res) => {
     if (matched.opts.auth) {
       user = auth.getUser(db, req);
       if (!user) throw new HttpError(401, 'Niet ingelogd');
+      // Actief gebruik verlengt je sessie (hooguit één keer per dag). Niet bij foto's: die bewaart de browser lang.
+      if (user._renew && !/^\/api\/(images|avatars)\//.test(url.pathname)) {
+        res.setHeader('Set-Cookie', auth.cookieHeader(user._token, auth.renewSession(db, user._token), COOKIE_SECURE));
+      }
       if (matched.opts.admin && user.role !== 'admin') throw new HttpError(403, 'Alleen voor beheerders');
     }
     // CSRF-bescherming: schrijfacties moeten een eigen header meesturen (kan cross-site niet zonder CORS).

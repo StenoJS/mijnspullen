@@ -40,6 +40,9 @@ export function legoSetNumber(name) {
 }
 export const brickwatchUrl = (num) => `https://brickwat.ch/${encodeURIComponent(num)}`;
 
+// Zoeken zonder accenten en hoofdletters: "Café" → "cafe" (de server doet hetzelfde).
+export const plain = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
 export const flat = (...kids) => kids.flat(Infinity).filter((k) => k != null && k !== false);
 
 const ICONS = {
@@ -158,7 +161,8 @@ export function openDialog(build) {
     const dlg = h('dialog');
     const close = (v) => { dlg.close(); dlg.remove(); resolve(v); };
     dlg.append(build(close));
-    dlg.addEventListener('cancel', () => { dlg.remove(); resolve(undefined); });
+    // Esc of de terugknop van Android. Een dialoog met camera of NFC zet close.onCancel om die ook te stoppen.
+    dlg.addEventListener('cancel', (e) => { if (e.target !== dlg) return; if (close.onCancel) close.onCancel(); dlg.remove(); resolve(undefined); });
     document.body.append(dlg);
     dlg.showModal();
   });
