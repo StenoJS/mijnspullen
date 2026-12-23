@@ -50,6 +50,9 @@ function connectEvents() {
   if (events) events.close();
   events = new EventSource('/api/events');
   const kick = debounce(() => { if (refresh) refresh(); }, 250);
+  // Verbinding weg geweest (telefoon in slaap, server herstart)? Dan zijn er wijzigingen gemist: opnieuw ophalen.
+  let opened = false;
+  events.onopen = async () => { if (opened) { await loadTags().catch(() => {}); kick(); } opened = true; };
   events.onmessage = async (m) => {
     let ev; try { ev = JSON.parse(m.data); } catch { return; }
     if (ev.src && ev.src === CLIENT_ID) return;
@@ -510,7 +513,9 @@ async function viewBrowse(id, token) {
       if (!homeQ) return;
       const r = await api('GET', `/api/things?q=${encodeURIComponent(homeQ)}&sort=name`).catch(() => null);
       if (!r || stale(token) || homeQ !== value.trim()) return;
-      resultsBox.replaceChildren(...(r.things.length ? resultRows(r.things.slice(0, 100)) : [h('div', { class: 'empty' }, 'Niets gevonden.')]));
+      resultsBox.replaceChildren(...(r.things.length ? resultRows(r.things.slice(0, 100)) : [h('div', { class: 'empty' }, 'Niets gevonden.')]),
+        ...(r.total > 100 ? [h('div', { class: 'filter-note' }, icon('search'), h('span', {}, `100 van ${num(r.total)} getoond`),
+          h('a', { class: 'btn sm ghost', href: `#/search?q=${encodeURIComponent(homeQ)}` }, 'Alles zoeken'))] : []));
     };
     const browseStart = main.children.length;
     if (favOnly) main.append(h('div', { class: 'filter-note' }, icon('star'), h('span', {}, list.things.length ? `Alleen favorieten${c ? ` in ${c.name}` : ''}` : 'Nog geen favorieten hier. Zet bij een item "Favoriet" aan.'), h('button', { class: 'btn sm ghost', onclick: () => { favOnly = false; load(); } }, 'Alles tonen')));
@@ -590,7 +595,10 @@ async function viewSearch(q, token) {
   const results = h('div', { class: 'list' });
   const input = h('input', { type: 'search', placeholder: 'Naam, omschrijving, barcode of tag…', value: state.q, 'aria-label': 'Zoeken' });
   const chipBox = h('div', { class: 'filters' });
-  const run = async () => {
+  let limit = 200, runNo = 0;
+  const run = async (more = false) => {
+    if (stale(token)) return; // vertraagde toetsaanslag nadat je al ergens anders heen bent
+    const no = ++runNo;
     const p = new URLSearchParams();
     if (state.q) p.set('q', state.q);
     if (state.low) p.set('low', '1');
@@ -600,13 +608,19 @@ async function viewSearch(q, token) {
     if (state.tags.length > 1 && state.tagmode) p.set('tagmode', state.tagmode);
     if (state.lent) p.set('lent', '1');
     if (state.cond.length) p.set('condition', state.cond.join(','));
+    const before = here();
     history.replaceState(null, '', '#/search' + (p.toString() ? '?' + p : ''));
     navStack[navStack.length - 1] = here();
     lastSearch = here();
+    if (!more && before !== lastSearch) limit = 200; // andere zoekopdracht: weer vooraan beginnen
+    p.set('limit', limit);
     p.set('sort', state.expiring ? 'expires' : 'name');
     const r = await api('GET', '/api/things?' + p);
-    if (stale(token)) return;
-    results.replaceChildren(...(r.things.length ? resultRows(r.things) : [h('div', { class: 'empty' }, 'Niets gevonden.')]));
+    if (stale(token) || no !== runNo) return; // een nieuwere zoekopdracht is al onderweg
+    const left = r.total - r.things.length;
+    results.replaceChildren(...(r.things.length ? resultRows(r.things) : [h('div', { class: 'empty' }, 'Niets gevonden.')]),
+      ...(left > 0 ? [h('div', { class: 'filter-note' }, icon('search'), h('span', {}, `${num(r.things.length)} van ${num(r.total)} getoond`),
+        h('button', { class: 'btn sm ghost', onclick: () => { limit += 500; run(true).catch((e) => toast(e.message, true)); } }, 'Meer tonen'))] : []));
   };
   // Filters in drie nette rijen (Filter, Tags, Staat), elk één regel die opzij scrollt; gekozen filters vooraan.
   // Zodra er zoektekst staat, klappen ze in tot één compacte regel met alleen de gekozen filters (die blijven actief)
@@ -686,6 +700,7 @@ function scanDialog({ nfc = false } = {}) {
       stream && stream.getTracks().forEach((t) => t.stop());
       ctl.abort(); close(v);
     };
+    close.onCancel = () => finish(undefined); // Esc of terugknop: camera en NFC ook uit
     const nfcNote = nfc && nfcSupported() && h('div', { class: 'nfc-hint' }, icon('nfc'), 'Of houd je telefoon bij een NFC-tag');
     if (nfcNote) readTag(ctl.signal).then((r) => finish({ nfc: r.serial, url: r.url })).catch(() => { if (!done) nfcNote.remove(); });
     (async () => {
@@ -892,7 +907,7 @@ async function reuseBox(b, parentId, parentName) {
   const move = (b.parent_id || null) !== to && b.id !== to;
   if (!await confirmDialog(`${b.name} hergebruiken?`, move
     ? `De doos staat nu in ${b.where || 'het hoofdniveau'} en gaat naar ${parentName || 'het hoofdniveau'}. Nummer, foto en label blijven hetzelfde.`
-    : 'Nummer, foto en label blijven hetzelfde.')) return false;
+    : 'Nummer, foto en label blijven hetzelfde.', 'Hergebruiken', false)) return false;
   try {
     if (move) await api('PATCH', `/api/things/${b.id}`, { parent_id: to });
     return true;
@@ -930,7 +945,7 @@ async function viewThing(id, q, token) {
     ['Item', 'Container'].map((lbl, i) => h('button', { type: 'button', class: (i === 1) === f.is_container ? 'on' : '', onclick: (e) => { f.is_container = i === 1; [...e.target.parentElement.children].forEach((b, j) => b.classList.toggle('on', j === i)); itemOnly.forEach((el) => { el.style.display = f.is_container ? 'none' : ''; }); drawBoxHint(); } }, lbl))));
 
   const locBtn = h('button', { class: 'btn', type: 'button', style: 'justify-content:flex-start;font-weight:500', onclick: async () => {
-    const r = await pickLocation(id, f.parent_id);
+    const r = await pickLocation(id, f.parent_id, true);
     if (!r) return;
     f.parent_id = r.id; dirty = true;
     if (r.id) { const p = await api('GET', `/api/things/${r.id}`); f.path = [...p.thing.path, { id: p.thing.id, name: p.thing.name }]; } else f.path = [];
@@ -1135,7 +1150,7 @@ async function viewThing(id, q, token) {
     h('span', { class: 'label' }, 'NFC-tag'),
     h('div', { class: 'inline' },
       h('span', { class: 'nfc-state' + (f.nfc_id ? ' on' : '') }, icon('nfc'), f.nfc_id ? `Gekoppeld (${f.nfc_id})` : 'Geen tag gekoppeld'),
-      !isNew && nfcSupported() && h('button', { class: 'btn sm', type: 'button', onclick: () => nfcLinkDialog(t).then((serial) => { if (serial !== undefined) { f.nfc_id = serial; t.version++; drawNfc(); } }) }, f.nfc_id ? 'Opnieuw' : 'Koppelen'),
+      !isNew && nfcSupported() && h('button', { class: 'btn sm', type: 'button', onclick: () => nfcLinkDialog(t).then((r) => { if (r) { f.nfc_id = r.serial; ownChange(r.version); drawNfc(); } }) }, f.nfc_id ? 'Opnieuw' : 'Koppelen'),
       f.nfc_id && h('button', { class: 'btn sm danger', type: 'button', onclick: () => { f.nfc_id = null; dirty = true; drawNfc(); } }, 'Loskoppelen')),
     isNew && !f.nfc_id && nfcSupported() && h('div', { class: 'meta' }, 'Na opslaan kun je hier een tag koppelen.'),
     !nfcSupported() && !f.nfc_id && h('div', { class: 'meta' }, 'NFC werkt in Chrome op Android. Je kunt ook een QR-label printen.')));
@@ -1252,10 +1267,11 @@ async function viewThing(id, q, token) {
   if (!isNew) refresh = async () => {
     try {
       const cur = (await api('GET', `/api/things/${id}`)).thing;
+      if (stale(token)) return;
       if (cur.version === t.version) return;
       if (!dirty) { route(); return; }
       bannerBox.replaceChildren(h('div', { class: 'banner' }, `${cur.updated_by_name || 'Iemand'} heeft dit item gewijzigd.`, h('button', { class: 'btn sm', onclick: () => route() }, 'Verversen')));
-    } catch (ex) { if (ex.status === 404) { toast('Dit item is verwijderd', true); location.hash = back; } }
+    } catch (ex) { if (ex.status === 404 && !stale(token)) { toast('Dit item is verwijderd', true); location.hash = back; } }
   };
 }
 
@@ -1364,24 +1380,25 @@ async function contentsDialog(file, parentId) {
       const saveBtn = h('button', { class: 'btn primary', onclick: () => save() });
       const count = () => { const n = rows.filter((x) => x.on.checked && x.name.value.trim()).length; saveBtn.textContent = `${n} ${n === 1 ? 'ding' : 'spullen'} opslaan`; saveBtn.disabled = !n; };
       list.addEventListener('input', count);
+      // Gaat het halverwege mis (geen bereik), dan gaat Opslaan verder waar het bleef: geen tweede doos of dubbele items.
+      let madeId = null, n = 0;
       const save = async () => {
         saveBtn.disabled = true;
         try {
-          let target = parentId || null;
-          if (mode === 'new' && reused) {
+          let target = madeId || parentId || null;
+          if (madeId) { /* de doos staat er al */ } else if (mode === 'new' && reused) {
             if ((reused.parent_id || null) !== (parentId || null)) await api('PATCH', `/api/things/${reused.id}`, { parent_id: parentId || null });
-            target = reused.id;
+            target = madeId = reused.id;
             await uploadPhoto(reused.id, file).catch(() => {}); // komt achter de bestaande foto van de doos
           } else if (mode === 'new') {
             const c = (await api('POST', '/api/things', { name: nameI.value.trim() || 'Doos', description: descI.value.trim(), is_container: true, parent_id: parentId || null })).thing;
-            target = c.id;
+            target = madeId = c.id;
             await uploadPhoto(c.id, file).catch(() => {});
           }
-          let n = 0;
           for (const x of rows) {
-            if (!x.on.checked || !x.name.value.trim()) continue;
+            if (x.saved || !x.on.checked || !x.name.value.trim()) continue;
             await api('POST', '/api/things', { name: x.name.value.trim(), quantity: Number(x.qty.value) || 1, description: x.desc, parent_id: target });
-            n++;
+            x.saved = true; n++;
           }
           saved = { target, n };
           close();
@@ -1594,10 +1611,12 @@ function serialScan(parentId) {
       } catch (ex) { add('err', `${code}: ${ex.message}`); }
     };
     const finish = () => { done = true; stream && stream.getTracks().forEach((x) => x.stop()); close(count); if (count) { toast(`${count} gescand`); if (refresh) refresh(); } };
+    close.onCancel = finish;
     (async () => {
       if (!('BarcodeDetector' in window) || !navigator.mediaDevices) { wrap.style.display = 'none'; note.textContent = 'Camera-scan werkt niet in deze browser; typ de codes hieronder.'; return; }
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+        if (done) { stream.getTracks().forEach((x) => x.stop()); return; }
         video.srcObject = stream; await video.play();
         const track = stream.getVideoTracks()[0];
         const caps = track.getCapabilities ? track.getCapabilities() : {};
@@ -1631,12 +1650,13 @@ function nfcLinkDialog(t) {
     const ctl = new AbortController();
     const note = h('p', { class: 'nfc-wait' }, icon('nfc'), 'Houd een NFC-tag tegen de achterkant van je telefoon…');
     const stop = (v) => { ctl.abort(); close(v); };
+    close.onCancel = () => ctl.abort(); // anders wordt een tag die je later aantikt alsnog beschreven
     linkTag(thingUrl(t), ctl.signal).then(async ({ serial, wrote, writeError }) => {
       if (!serial && !wrote) { note.textContent = `Kon niet op deze tag schrijven (${writeError ? writeError.message : 'onbekend'}).`; return; }
       try {
-        if (serial) await api('PATCH', `/api/things/${t.id}`, { nfc_id: serial });
+        const saved = serial ? (await api('PATCH', `/api/things/${t.id}`, { nfc_id: serial })).thing : null;
         toast(wrote ? 'NFC-tag gekoppeld en beschreven' : 'NFC-tag gekoppeld (alleen-lezen tag: werkt via de scanknop in de app)');
-        stop(serial || null);
+        stop(saved ? { serial, version: saved.version } : undefined);
       } catch (ex) { note.textContent = ex.message; }
     }).catch((e) => {
       if (e.name === 'AbortError') return;
@@ -1850,7 +1870,7 @@ async function viewTags(token) {
   await loadTags();
   if (stale(token)) return;
   draw();
-  refresh = async () => { await loadTags().catch(() => {}); draw(); };
+  refresh = async () => { await loadTags().catch(() => {}); if (!stale(token)) draw(); };
 }
 
 // ============ Spoolman (filament) ============
@@ -1879,7 +1899,7 @@ function spoolmanDialog(info) {
       try { close(await api('PUT', '/api/integrations/spoolman', body)); } catch (ex) { err.textContent = ex.message; }
     };
     return h('div', { class: 'dlg' }, h('h2', {}, 'Spoolman (filament)'),
-      h('p', { class: 'meta', style: 'margin:0' }, 'Elke spoel in Spoolman wordt een item met de tag Filament (en het materiaal als subtag). Opnieuw syncen werkt de items bij: resterend gewicht, en aantal 0 als een spoel leeg of gearchiveerd is. Er wordt nooit iets verwijderd.'),
+      h('p', { class: 'meta', style: 'margin:0' }, 'Elke spoel in Spoolman wordt een item met de tag Filament (en het materiaal als subtag). Opnieuw syncen werkt de items bij: resterend gewicht, en aantal 0 als een spoel leeg is. Archiveer je een spoel in Spoolman, dan gaat het item naar de prullenbak.'),
       h('div', { class: 'field' }, h('label', {}, 'Adres van Spoolman'), urlI, h('small', { class: 'meta' }, 'Zoals de server het bereikt, bijv. http://spoolman:8000 (zelfde Docker-netwerk).')),
       h('div', { class: 'field' }, h('label', {}, 'Plek voor nieuw filament'), parentB, h('small', { class: 'meta' }, 'Spoelen zonder bekende plek komen hier, in een doos met de naam van de Spoolman-locatie. Heet een container precies zo als de locatie (of hetzelfde doosnummer, zoals Doos 119), dan gaat de spoel daarheen.')),
       h('div', { class: 'field' }, h('label', {}, 'Plekken koppelen (optioneel)'), mapI, h('small', { class: 'meta' }, 'Eén per regel: Spoolman-locatie = naam (of nummer) van de container in Mijn Spullen.')),

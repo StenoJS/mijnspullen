@@ -36,7 +36,10 @@ function parseCookies(header) {
   const out = {};
   for (const part of String(header || '').split(';')) {
     const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i < 1) continue;
+    const raw = part.slice(i + 1).trim();
+    // Een cookie van een andere site op hetzelfde domein kan een los %-teken bevatten: dan de ruwe waarde.
+    try { out[part.slice(0, i).trim()] = decodeURIComponent(raw); } catch { out[part.slice(0, i).trim()] = raw; }
   }
   return out;
 }

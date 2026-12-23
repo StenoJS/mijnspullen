@@ -1,4 +1,4 @@
-# Mijn Spullen — 0.10.1 (release candidate voor 1.0)
+# Mijn Spullen
 
 Zelf gehoste, multiuser inventaris-app: weet waar al je spullen liggen. Webapp (PWA, installeerbaar op je telefoon)
 met een eigen server en database. Geen cloud van derden, **geen npm-dependencies**.
@@ -147,8 +147,3 @@ Beveiliging: wachtwoorden met scrypt, sessiecookie `HttpOnly; SameSite=Lax; Secu
 login rate limit (10 pogingen per naam en 30 per IP-adres per 15 min, gelijke responstijd voor onbekende namen),
 foto's worden op inhoud gecontroleerd (JPEG/PNG/WebP), strikte Content-Security-Policy en `nosniff`, API-tokens alleen
 als hash opgeslagen, CSV-export beschermd tegen formule-injectie, live-updates stoppen bij uitloggen of blokkeren.
-
-## Op weg naar 1.0
-
-0.10 is de release candidate: een week gewoon gebruiken zonder nieuwe functies. Duiken er geen bugs op, dan wordt dit
-1.0. Nieuwe wensen (zoals een Android-app via Capacitor) komen in 1.1.

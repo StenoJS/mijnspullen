@@ -2,6 +2,29 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.13.2 — grote controleronde (2026-12-23)
+
+Alleen fouten hersteld, geen nieuwe functies en geen databasewijziging.
+
+- **Alles zichtbaar.** Een plek met meer dan 200 dingen toonde er maar 200, zonder dat te melden (Suske & Wiske heeft
+  er 316). Een plek toont nu altijd alles. Zoeken toont de eerste 200 met *200 van 316 getoond* en *Meer tonen*.
+- **Nieuw item**: *Uitgeleend aan* en *Op de lijst* gingen bij het toevoegen verloren. Die worden nu bewaard.
+- **Lege doos hergebruiken** vroeg om bevestiging met een rode knop *Verwijderen*. Die heet nu *Hergebruiken*.
+- **Zoeken**: resultaten van een eerdere letter konden de nieuwste overschrijven, en snel wegtikken na typen gaf een
+  verkeerd adres. Een `_` of `%` in een naam (USB_C) is nu ook te vinden.
+- **Bijwerken na slaapstand**: was de verbinding even weg, dan haalt de app gemiste wijzigingen nu vanzelf op.
+- **NFC**: sluit je *NFC-tag koppelen* met de terugknop, dan wordt een tag die je daarna aantikt niet meer beschreven.
+  Terugzetten uit de prullenbak koppelt een tag die intussen ergens anders bij hoort niet dubbel.
+- **Bestand kiezen annuleren** in een importvenster sluit dat venster niet meer.
+- **Foto van een open doos**: gaat opslaan halverwege mis, dan gaat het verder waar het bleef, zonder dubbele items.
+- **Locatie kiezen** bij een item toont alleen nog plekken, geen losse items (daarin raakte iets onvindbaar).
+- **Meldingen**: is Home Assistant even weg, dan wordt een houdbaarheids- of uitleenmelding later opnieuw geprobeerd.
+- **CSV**: de staat (Nieuw in doos enz.) komt bij importeren weer mee. Aantallen als 0,1 + 0,2 blijven 0,3.
+- **Server**: een onmogelijk adres kon de app laten herstarten, ook zonder in te loggen. Hersteld. De inloglimiet is
+  niet meer te omzeilen met een verzonnen IP-adres. Een te groot bestand geeft een duidelijke melding. Een afgebroken
+  volledige back-up laat geen tijdelijke kopie meer achter; oude resten worden bij het starten opgeruimd.
+- Een foutpagina tijdens een update wordt niet meer als app bewaard. Uitleg bij Spoolman en README bijgewerkt.
+
 ## 1.13.1 — Lego opnieuw opzoeken overschrijft (2026-12-22)
 
 - **Typefout herstellen.** Zoek je bij een item opnieuw een Lego-setnummer op, dan worden naam, omschrijving en foto

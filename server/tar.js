@@ -21,7 +21,13 @@ function header(name, size, mtime) {
 
 // entries: [{ name, file }] (bestand op schijf) of [{ name, data: Buffer }]
 async function writeTar(stream, entries) {
-  const write = (chunk) => new Promise((res) => { if (stream.write(chunk)) res(); else stream.once('drain', res); });
+  // Haakt de browser halverwege af, dan komt er nooit meer een 'drain': stoppen in plaats van eeuwig wachten.
+  const write = (chunk) => new Promise((res, rej) => {
+    if (stream.destroyed) { rej(new Error('Download afgebroken')); return; }
+    if (stream.write(chunk)) { res(); return; }
+    const done = () => { stream.off('drain', done); stream.off('close', done); if (stream.destroyed) rej(new Error('Download afgebroken')); else res(); };
+    stream.on('drain', done); stream.on('close', done);
+  });
   for (const e of entries) {
     let data = e.data, mtime = Date.now();
     if (e.file) {

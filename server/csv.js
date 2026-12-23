@@ -45,6 +45,7 @@ const ALIASES = {
   tags: ['tags', 'tag', 'labels', 'categorie', 'category'],
   description: ['omschrijving', 'description', 'beschrijving'],
   notes: ['notities', 'notes', 'opmerkingen', 'notitie'],
+  condition: ['staat', 'condition'],
 };
 
 function mapHeader(header) {
@@ -95,6 +96,7 @@ function rowsToRecords(rows) {
     tags: get(r, 'tags').split(/\s*[|,]\s*/).filter(Boolean),
     description: get(r, 'description'),
     notes: get(r, 'notes'),
+    condition: get(r, 'condition'),
   })).filter((r) => r.name);
   return { records, columns: Object.keys(map) };
 }

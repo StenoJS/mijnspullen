@@ -94,6 +94,7 @@ De filters staan in drie rijen: *Filter* (bijna op, verloopt, favoriet, uitgelee
 één regel; veeg opzij voor meer. Gekozen filters staan vooraan en hebben een ×.
 Zodra je iets typt, klappen de filters in tot één smalle regel met alleen wat je gekozen hebt (die blijven gewoon
 actief). Tik op *Filters* om alles weer te zien, of maak de zoekbalk leeg.
+Zijn er meer dan 200 resultaten, dan staat onderaan hoeveel er getoond zijn, met *Meer tonen*.
 Onder elk resultaat staat waar het ligt. Is de regel te lang, dan wordt het begin ingekort en blijft de plek
 zelf (bijvoorbeeld **Doos 126**) altijd heel en vet zichtbaar: *Opslagr… › **Doos 126***. Op de computer zie je
 het volledige pad als je er met de muis op gaat staan.
@@ -136,7 +137,7 @@ via *Alle tags…* (vooraan in de rij Tags). Standaard zie je alleen items met *
   daarna importeer je alles (of vul je alleen foto's en tags aan bij een eerdere import).
 - **Dozenlijst importeren**: een spreadsheet (.ods of .csv) met per regel een doosnummer en de inhoud ernaast.
   Wat er al is, wordt herkend en niet dubbel aangemaakt.
-- **CSV**: *Meer → Gegevens → Exporteer als CSV* of *Importeer CSV* (met proefrun).
+- **CSV**: *Meer → Gegevens → Exporteer als CSV* of *Importeer CSV* (met proefrun). De staat komt ook mee.
 
 ## Je account
 
