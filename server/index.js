@@ -8,6 +8,7 @@ const { openDb, tx, plain } = require('./db');
 const auth = require('./auth');
 const { parseCsv, rowsToRecords } = require('./csv');
 const { lookupBarcode, fetchImage, sniffImage } = require('./lookup');
+const { searchImages } = require('./websearch');
 const { writeTar } = require('./tar');
 const { createJobs } = require('./jobs');
 const ai = require('./ai');
@@ -850,7 +851,7 @@ route('POST', '/api/ai/recognize', USER, async ({ req, query }) => {
   const byName = new Map(tags.map((t) => [t.name.toLowerCase(), t.id]));
   return { suggestion: { ...r, tag_ids: r.tags.map((n) => byName.get(n.toLowerCase())).filter(Boolean), new_tags: r.tags.filter((n) => !byName.has(n.toLowerCase())) } };
 });
-// Productfoto overnemen uit Open Food Facts of Rebrickable (alleen die hosts; de server haalt hem op).
+// Foto overnemen uit Open Food Facts, Rebrickable of Wikimedia (alleen die hosts; de server haalt hem op).
 // Met `replace` (foto-id) komt hij op de plek van die foto; de oude gaat pas weg als de nieuwe binnen is.
 route('POST', '/api/things/:id/images/import', USER, async ({ req, params, user }) => {
   const thingId = Number(params.id);
@@ -859,7 +860,7 @@ route('POST', '/api/things/:id/images/import', USER, async ({ req, params, user 
   const findOld = () => (b.replace ? db.prepare('SELECT * FROM images WHERE id = ? AND thing_id = ?').get(Number(b.replace), thingId) : null);
   if (!findOld() && db.prepare('SELECT COUNT(*) c FROM images WHERE thing_id = ?').get(thingId).c >= MAX_IMAGES_PER_THING) throw bad(`Maximaal ${MAX_IMAGES_PER_THING} foto's per item`);
   const img = await fetchImage(String(b.url || ''), MAX_IMAGE);
-  if (!img) throw bad('Kon de productfoto niet ophalen');
+  if (!img) throw bad('Kon de foto niet ophalen');
   const old = findOld(); // opnieuw kijken: tijdens het ophalen kan hij al verwijderd zijn
   const image = storeImage(user, thingId, img.buf, img.mime, req);
   if (old) {
@@ -868,6 +869,12 @@ route('POST', '/api/things/:id/images/import', USER, async ({ req, params, user 
     deleteImageFiles([old]);
   }
   return { image };
+});
+// Plaatje zoeken op internet, voor als je niet bij het item bent om een foto te maken.
+route('GET', '/api/image-search', USER, async ({ query }) => {
+  const q = str(query.q, 200);
+  if (!q) throw bad('Typ een zoekwoord');
+  try { return { results: await searchImages(q) }; } catch (e) { throw new HttpError(502, e.message); }
 });
 route('GET', '/api/lookup/:code', USER, async ({ params }) => ({ product: await lookupBarcode(params.code) }));
 route('PUT', '/api/images/:id/thumb', USER, async ({ req, params }) => {
@@ -1450,7 +1457,7 @@ const SEC_HEADERS = {
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'same-origin',
   'Permissions-Policy': 'camera=(self), geolocation=(), microphone=()',
-  'Content-Security-Policy': "default-src 'self'; img-src 'self' blob: data: https://cdn.rebrickable.com; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' blob: data: https://cdn.rebrickable.com https://upload.wikimedia.org; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'",
 };
 
 const server = http.createServer(async (req, res) => {

@@ -2,6 +2,13 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.15.0 — plaatje zoeken op internet (2026-12-23)
+
+- **Plaatje zoeken op internet.** Nieuwe knop *Internet* bij Foto's, voor als je niet bij het item bent om een foto te
+  maken. De app zoekt meteen op de naam; tik op een plaatje en het staat erbij. Je kunt ook een ander woord typen.
+- De plaatjes komen van Wikipedia en Wikimedia Commons. Dat werkt goed voor algemene dingen (hamer, tent, soldeerbout) en
+  minder voor merken. Staat het er niet bij, dan opent *Google* dezelfde zoekopdracht. Geen databasewijziging.
+
 ## 1.14.0 — ontbrekende items vinden, zoeken zonder accenten (2026-12-23)
 
 - **Heb ik nog niet.** Nieuw filter bij Zoeken: alle items met aantal 0. Combineer het met een tag of zoektekst, dan heb

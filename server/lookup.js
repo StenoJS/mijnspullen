@@ -7,7 +7,7 @@ const SOURCES = [
   'https://world.openbeautyfacts.org',
   'https://world.openproductsfacts.org',
 ];
-const IMAGE_HOSTS = /^((images|static)\.open(food|beauty|products|petfood)facts\.org|cdn\.rebrickable\.com)$/;
+const IMAGE_HOSTS = /^((images|static)\.open(food|beauty|products|petfood)facts\.org|cdn\.rebrickable\.com|upload\.wikimedia\.org)$/;
 const UA = `MijnSpullen/${require('../package.json').version} (self-hosted inventory; https://github.com/StenoJS/mijnspullen)`;
 const cache = new Map();
 
@@ -75,4 +75,4 @@ async function fetchImage(url, maxBytes) {
   } catch { return null; } finally { clearTimeout(t); }
 }
 
-module.exports = { lookupBarcode, fetchImage, sniffImage };
+module.exports = { lookupBarcode, getJson, fetchImage, sniffImage };

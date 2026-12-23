@@ -1109,15 +1109,27 @@ async function viewThing(id, q, token) {
     }
     e.target.value = ''; drawPhotos();
   };
+  // Niet bij het item in de buurt? Een plaatje van internet kiezen. Bij een nieuw item wacht het op Toevoegen.
+  const findImage = async () => {
+    const pick = await imageSearchDialog(f.name.trim());
+    if (!pick) return;
+    if (isNew) { pending.push({ web: pick.url, thumb: pick.thumb }); dirty = true; drawPhotos(); return; }
+    photoBox.classList.add('busy');
+    try {
+      const im = (await api('POST', `/api/things/${id}/images/import`, { url: pick.url })).image;
+      ownChange(im.thing_version); images.push(im); drawPhotos(); toast('Plaatje toegevoegd');
+    } catch (ex) { toast(ex.message, true); } finally { photoBox.classList.remove('busy'); }
+  };
   const drawPhotos = () => photoBox.replaceChildren(...flat(
     images.map((im) => h('div', { class: 'photo' + (im.id === replaceImageId ? ' replaced' : ''), title: im.id === replaceImageId ? 'Wordt bij opslaan vervangen' : null, onclick: () => window.open(`/api/images/${im.id}`, '_blank') },
       h('img', { src: `/api/images/${im.id}?thumb=1`, alt: '' }),
       images.length > 1 && h('button', { type: 'button', class: 'cover' + (im === images[0] ? ' on' : ''), 'aria-label': im === images[0] ? 'Hoofdfoto' : 'Maak hoofdfoto', 'aria-pressed': String(im === images[0]), title: im === images[0] ? 'Hoofdfoto' : 'Maak hoofdfoto', onclick: async (e) => { e.stopPropagation(); if (im === images[0]) return; try { ownChange((await api('PUT', `/api/images/${im.id}/cover`)).thing_version); images = [im, ...images.filter((x) => x !== im)]; drawPhotos(); } catch (ex) { toast(ex.message, true); } } }, icon('star')),
       h('button', { type: 'button', 'aria-label': 'Foto verwijderen', onclick: async (e) => { e.stopPropagation(); if (!await confirmDialog('Foto verwijderen?', 'Deze foto wordt definitief verwijderd.')) return; try { ownChange((await api('DELETE', `/api/images/${im.id}`)).thing_version); images = images.filter((x) => x.id !== im.id); if (replaceImageId === im.id) replaceImageId = null; drawPhotos(); } catch (ex) { toast(ex.message, true); } } }, icon('x')))),
-    pending.map((file, i) => h('div', { class: 'photo' }, h('img', { src: URL.createObjectURL(file), alt: '' }), h('button', { type: 'button', 'aria-label': 'Verwijderen', onclick: () => { pending.splice(i, 1); drawPhotos(); } }, icon('x')))),
+    pending.map((file, i) => h('div', { class: 'photo' }, h('img', { src: file.web ? file.thumb : URL.createObjectURL(file), alt: '' }), h('button', { type: 'button', 'aria-label': 'Verwijderen', onclick: () => { pending.splice(i, 1); drawPhotos(); } }, icon('x')))),
     pendingImageUrl && h('div', { class: 'photo pending-url' }, pendingImageUrl.startsWith('https://cdn.rebrickable.com/') ? h('img', { src: pendingImageUrl, alt: '' }) : icon('image'), h('small', {}, replaceImageId ? 'vervangt foto' : 'productfoto'), h('button', { type: 'button', 'aria-label': replaceImageId ? 'Oude foto houden' : 'Niet gebruiken', title: replaceImageId ? 'Oude foto houden' : 'Niet gebruiken', onclick: () => { pendingImageUrl = null; replaceImageId = null; drawPhotos(); } }, icon('x'))),
     h('button', { type: 'button', class: 'addphoto', 'aria-label': 'Foto maken', title: 'Foto maken', onclick: () => camI.click() }, icon('camera')),
     h('button', { type: 'button', class: 'addphoto', 'aria-label': 'Foto uit galerij', title: 'Uit galerij', onclick: () => fileI.click() }, icon('image')),
+    h('button', { type: 'button', class: 'addphoto web', 'aria-label': 'Plaatje zoeken op internet', title: 'Plaatje zoeken op internet', onclick: () => findImage() }, icon('search'), h('small', {}, 'Internet')),
     S.ai && !f.is_container && h('button', { type: 'button', class: 'addphoto ai', 'aria-label': 'Herken met AI', title: 'Naam en omschrijving laten voorstellen (AI)', onclick: () => recognize() }, icon('sparkle'), h('small', {}, 'AI'))));
   drawPhotos();
 
@@ -1126,7 +1138,7 @@ async function viewThing(id, q, token) {
   const recognize = async () => {
     if (recognizing) return;
     let r;
-    const file = pending[0];
+    const file = pending.find((x) => !x.web); // een plaatje van internet hoeft niet herkend te worden
     if (!file && !images.length) { toast('Maak of kies eerst een foto'); camI.click(); return; }
     recognizing = true; photoBox.classList.add('busy');
     toast('Foto wordt herkend…');
@@ -1192,7 +1204,7 @@ async function viewThing(id, q, token) {
     try {
       if (isNew) {
         const r = await api('POST', '/api/things', body);
-        for (const file of pending) { try { await uploadPhoto(r.thing.id, file); } catch (ex) { toast(ex.message, true); } }
+        for (const file of pending) { try { if (file.web) await api('POST', `/api/things/${r.thing.id}/images/import`, { url: file.web }); else await uploadPhoto(r.thing.id, file); } catch (ex) { toast(ex.message, true); } }
         if (pendingImageUrl && !pending.length) await api('POST', `/api/things/${r.thing.id}/images/import`, { url: pendingImageUrl }).catch(() => {});
         toast('Opgeslagen');
         goTo(f.is_container ? `#/c/${r.thing.id}` : (f.parent_id ? `#/c/${f.parent_id}` : '#/'));
@@ -1740,6 +1752,37 @@ function tagPath(t) {
 function tagChip(g, extra = {}) {
   return h('span', { class: 'tagchip', style: `background:${g.color};color:${textOn(g.color)}`, ...extra }, g.name);
 }
+// ============ plaatje zoeken op internet ============
+// Zoekt meteen op de naam van het item; geeft het gekozen plaatje terug ({ url, thumb }) of niets.
+function imageSearchDialog(name) {
+  return openDialog((close) => {
+    let seq = 0;
+    const input = h('input', { type: 'search', value: name, maxlength: 200, placeholder: 'bijv. hamer', 'aria-label': 'Zoekwoord', enterkeyhint: 'search' });
+    const status = h('p', { class: 'meta', role: 'status', style: 'margin:0' });
+    const grid = h('div', { class: 'imgsearch' });
+    const google = h('a', { class: 'btn', target: '_blank', rel: 'noopener noreferrer' }, icon('link'), 'Google');
+    const search = async () => {
+      const q = input.value.trim(), mine = ++seq;
+      google.href = `https://www.google.com/search?udm=2&q=${encodeURIComponent(q)}`;
+      grid.replaceChildren();
+      if (!q) { status.textContent = 'Typ wat je zoekt, liefst één of twee algemene woorden.'; return; }
+      status.textContent = 'Zoeken…';
+      try {
+        const { results } = await api('GET', `/api/image-search?q=${encodeURIComponent(q)}`);
+        if (mine !== seq) return; // intussen al iets anders gezocht
+        status.textContent = results.length ? 'Tik op een plaatje om het te gebruiken.' : 'Niets gevonden. Probeer een algemener woord, zonder merk of maat.';
+        grid.replaceChildren(...results.map((r) => h('button', { type: 'button', title: r.title, 'aria-label': r.title, onclick: () => close(r) },
+          h('img', { src: r.thumb, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', onerror: (e) => e.target.parentElement.remove() }))));
+      } catch (ex) { if (mine === seq) status.textContent = ex.message; }
+    };
+    search();
+    return h('div', { class: 'dlg' }, h('h2', {}, 'Plaatje zoeken op internet'),
+      h('form', { class: 'inline', onsubmit: (e) => { e.preventDefault(); input.blur(); search(); } }, input, h('button', { class: 'btn icon', 'aria-label': 'Zoeken' }, icon('search'))),
+      status, grid,
+      h('div', { class: 'dlg-actions' }, google, h('button', { class: 'btn', type: 'button', onclick: () => close() }, 'Annuleren')));
+  });
+}
+
 async function tagPicker({ selected = [], multi = true, title = 'Tags', footer = null } = {}) {
   return openDialog((close) => {
     const chosen = new Set(selected);
