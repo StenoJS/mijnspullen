@@ -1,4 +1,4 @@
-import { CLIENT_ID, h, flat, icon, api, ApiError, setUnauthorizedHandler, money, num, daysUntil, fmtDate, expiryText, debounce, toast, openDialog, confirmDialog, uploadPhoto, shrinkImage, textOn, legoSetNumber, brickwatchUrl } from './lib.js';
+import { CLIENT_ID, h, flat, icon, api, ApiError, setUnauthorizedHandler, money, num, daysUntil, fmtDate, expiryText, debounce, toast, openDialog, confirmDialog, uploadPhoto, shrinkImage, textOn, legoSetNumber, brickwatchUrl, plain } from './lib.js';
 import { nfcSupported, readTag, linkTag } from './nfc.js';
 import { qrSvg } from './qr.js';
 
@@ -586,7 +586,7 @@ function tagFilterChips(state, chip, redraw) {
 }
 
 async function viewSearch(q, token) {
-  const state = { q: q.q || '', low: q.low === '1', expiring: q.expiring || '', favourite: q.favourite === '1', tags: (q.tag || '').split(',').filter(Boolean), tagmode: q.tagmode === 'any' ? 'any' : '', lent: q.lent === '1', cond: (q.condition || '').split(',').filter(Boolean) };
+  const state = { q: q.q || '', low: q.low === '1', expiring: q.expiring || '', favourite: q.favourite === '1', tags: (q.tag || '').split(',').filter(Boolean), tagmode: q.tagmode === 'any' ? 'any' : '', lent: q.lent === '1', zero: q.zero === '1', cond: (q.condition || '').split(',').filter(Boolean) };
   const barBox = h('div');
   const redraw = () => { sb.classList.toggle('primary', sel.on); barBox.replaceChildren(...flat(bulkBar(redraw))); run().catch(() => {}); };
   const sb = h('button', { class: 'btn icon ghost', 'aria-label': 'Selecteren', title: 'Meerdere selecteren', onclick: () => { sel.on = !sel.on; sel.ids.clear(); redraw(); } }, icon('select'));
@@ -607,6 +607,7 @@ async function viewSearch(q, token) {
     if (state.tags.length) p.set('tag', state.tags.join(','));
     if (state.tags.length > 1 && state.tagmode) p.set('tagmode', state.tagmode);
     if (state.lent) p.set('lent', '1');
+    if (state.zero) p.set('zero', '1');
     if (state.cond.length) p.set('condition', state.cond.join(','));
     const before = here();
     history.replaceState(null, '', '#/search' + (p.toString() ? '?' + p : ''));
@@ -626,7 +627,7 @@ async function viewSearch(q, token) {
   // Zodra er zoektekst staat, klappen ze in tot één compacte regel met alleen de gekozen filters (die blijven actief)
   // en een knop "Filters" om alles weer te tonen. Met een lege zoekbalk staat alles weer in beeld.
   let showAll = false;
-  const activeCount = () => [state.low, state.expiring, state.favourite, state.lent].filter(Boolean).length + state.tags.length + state.cond.length;
+  const activeCount = () => [state.low, state.expiring, state.favourite, state.lent, state.zero].filter(Boolean).length + state.tags.length + state.cond.length;
   const drawChips = () => {
     const chip = (label, on, fn, dot) => h('button', { class: 'chip' + (on ? ' on' : ''), onclick: () => { fn(); drawChips(); run().catch((e) => toast(e.message, true)); } }, dot && h('span', { class: 'dot', style: `background:${dot}` }), label, on && ' ×');
     const onFirst = (list) => { const l = flat(list); return [...l.filter((c) => c.classList.contains('on')), ...l.filter((c) => !c.classList.contains('on'))]; };
@@ -634,6 +635,7 @@ async function viewSearch(q, token) {
       chip('Bijna op', state.low, () => { state.low = !state.low; }),
       chip('Verloopt ≤ 30 d', state.expiring === '30', () => { state.expiring = state.expiring === '30' ? '' : '30'; }),
       chip('★ Favoriet', state.favourite, () => { state.favourite = !state.favourite; }),
+      chip('Heb ik nog niet', state.zero, () => { state.zero = !state.zero; }),
       chip('Uitgeleend', state.lent, () => { state.lent = !state.lent; })]);
     const tags = flat(tagFilterChips(state, chip, () => { drawChips(); run().catch((e) => toast(e.message, true)); }));
     // Staten staan als vaste tags met een gekleurd bolletje; te combineren met gewone tags.
@@ -664,7 +666,7 @@ async function viewSearch(q, token) {
   drawChips();
   refresh = () => run().catch(() => {});
   await run();
-  if (!state.q && !q.low && !q.expiring && !q.lent && !q.condition) input.focus();
+  if (!state.q && !q.low && !q.expiring && !q.lent && !q.zero && !q.condition) input.focus();
 }
 
 // ============ scannen ============
@@ -798,7 +800,7 @@ async function pickLocation(excludeId, currentId, onlyContainers) {
   const matches = new Map(); // id → zelf of iets eronder past bij het filter
   const hit = (n) => {
     if (matches.has(n.id)) return matches.get(n.id);
-    const r = n.name.toLowerCase().includes(filter) || shown(n.id).some(hit);
+    const r = plain(n.name).includes(filter) || shown(n.id).some(hit);
     matches.set(n.id, r); return r;
   };
   return openDialog((close) => {
@@ -819,7 +821,7 @@ async function pickLocation(excludeId, currentId, onlyContainers) {
       if (filter && !rows.length) rows.push(h('div', { class: 'empty' }, 'Niets gevonden.'));
       box.replaceChildren(...rows);
     };
-    const search = h('input', { type: 'search', placeholder: 'Zoek een plek…', 'aria-label': 'Zoek een plek', oninput: debounce(() => { filter = search.value.trim().toLowerCase(); draw(); }, 150) });
+    const search = h('input', { type: 'search', placeholder: 'Zoek een plek…', 'aria-label': 'Zoek een plek', oninput: debounce(() => { filter = plain(search.value.trim()); draw(); }, 150) });
     draw();
     setTimeout(() => { const cur = box.querySelector('.pick.cur'); if (cur) cur.scrollIntoView({ block: 'center' }); }, 0);
     return h('div', { class: 'dlg' }, h('h2', {}, 'Kies een locatie'), h('div', { class: 'search' }, icon('search'), search), box, h('div', { class: 'dlg-actions' }, h('button', { class: 'btn', onclick: () => close(undefined) }, 'Annuleren')));
@@ -1784,7 +1786,7 @@ async function tagPicker({ selected = [], multi = true, title = 'Tags', footer =
       }
       let rows;
       if (q) {
-        const hits = S.tags.filter((t) => tagPath(t).toLowerCase().includes(q))
+        const hits = S.tags.filter((t) => plain(tagPath(t)).includes(plain(q)))
           .sort((a, b) => (b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q)) || byUse(a, b));
         rows = hits.map((t) => row(t, 0, t.parent_id ? tagPath(t) : null));
         if (!S.tags.some((t) => t.name.toLowerCase() === q)) {
@@ -1814,7 +1816,7 @@ async function tagPicker({ selected = [], multi = true, title = 'Tags', footer =
       const q = input.value.trim().toLowerCase();
       if (!q) { if (multi) close([...chosen]); return; }
       const exact = S.tags.find((t) => t.name.toLowerCase() === q);
-      const hits = S.tags.filter((t) => tagPath(t).toLowerCase().includes(q));
+      const hits = S.tags.filter((t) => plain(tagPath(t)).includes(plain(q)));
       const t = exact || (hits.length === 1 ? hits[0] : null);
       if (t) { pick(t); if (multi) { input.value = ''; draw(); } } else if (!hits.length) create(input.value.trim());
     });

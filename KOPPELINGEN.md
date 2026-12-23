@@ -15,6 +15,7 @@ Overzicht van alle koppelingen en waar je ze beheert. Hier staan geen geheimen i
 | Spoolman (filament) | App: Meer → Koppelingen → Spoolman. Spoolman zelf: container `spoolman` (netwerk `hassio`, poort 8000; op de host 7912) | Eenrichtingssync Spoolman → Mijn Spullen: elke spoel een item met tag Filament. Handmatig of elk uur. | Geen: Spoolman heeft geen login, alleen het adres staat in de app-database |
 | API-tokens van de app | App: Meer → Koppelingen → API-tokens | Voor scripts en HA-sensoren (`Authorization: Bearer ms_…`) | Alleen een hash in de app-database |
 | Back-ups | App: Meer → Back-ups, en elke nacht automatisch om 03:00 in `/data/backups` (laatste 14) | Database, plus een volledige download met foto's | — |
+| Back-up naar de NAS | Portainer → stack `ha-docker-backup`, elke zondag 02:00 UTC | Alle Docker-volumes, dus ook `mijn-spullen-data` met foto's en databaseback-ups. Stuurt een Telegram-bericht als het lukt of mislukt. | NAS-wachtwoord: in de stack-env |
 
 ## Kosten
 

@@ -40,6 +40,9 @@ export function legoSetNumber(name) {
 }
 export const brickwatchUrl = (num) => `https://brickwat.ch/${encodeURIComponent(num)}`;
 
+// Zoeken zonder accenten en hoofdletters: "Café" → "cafe" (de server doet hetzelfde).
+export const plain = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
 export const flat = (...kids) => kids.flat(Infinity).filter((k) => k != null && k !== false);
 
 const ICONS = {

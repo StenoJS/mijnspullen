@@ -2,6 +2,15 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.14.0 — ontbrekende items vinden, zoeken zonder accenten (2026-12-23)
+
+- **Heb ik nog niet.** Nieuw filter bij Zoeken: alle items met aantal 0. Combineer het met een tag of zoektekst, dan heb
+  je bijvoorbeeld een lijst van de Suske en Wiske-albums die je nog zoekt.
+- **Zoeken zonder accenten.** *cafe* vindt ook *Café*, en andersom. Geldt ook bij het kiezen van een plek of tag.
+- **Ingelogd blijven.** Zolang je de app gebruikt, blijf je ingelogd. Pas na 30 dagen niet gebruiken log je opnieuw in.
+- **Spoelen beschermd bij Dubbelen opruimen.** Gelijke filamentspoelen uit Spoolman worden niet meer als dubbel gezien en
+  nooit samengevoegd, ook niet als de doos waar ze in liggen wordt samengevoegd. Geen databasewijziging.
+
 ## 1.13.2 — grote controleronde (2026-12-23)
 
 Alleen fouten hersteld, geen nieuwe functies en geen databasewijziging.

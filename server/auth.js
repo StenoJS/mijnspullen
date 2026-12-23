@@ -70,7 +70,14 @@ function getUser(db, req) {
     SELECT u.id, u.username, u.display_name, u.role, u.disabled, s.expires_at
     FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`).get(sha(token));
   if (!row || row.disabled || row.expires_at < new Date().toISOString()) return null;
-  return { id: row.id, username: row.username, display_name: row.display_name, role: row.role, _token: token };
+  return { id: row.id, username: row.username, display_name: row.display_name, role: row.role, _token: token, _renew: Date.parse(row.expires_at) - Date.now() < (SESSION_DAYS - 1) * 86400e3 };
+}
+
+// Zolang je de app gebruikt blijf je ingelogd: weer SESSION_DAYS dagen vanaf nu.
+function renewSession(db, token) {
+  const exp = new Date(Date.now() + SESSION_DAYS * 86400e3);
+  db.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?').run(exp.toISOString(), sha(token));
+  return exp;
 }
 
 function destroySession(db, token) {
@@ -100,4 +107,4 @@ function loginFailed(key) {
 }
 const loginOk = (key) => fails.delete(key);
 
-module.exports = { DUMMY_HASH, createApiToken, hashPassword, verifyPassword, createSession, getUser, destroySession, cookieHeader, clearCookie, loginAllowed, loginFailed, loginOk, COOKIE };
+module.exports = { DUMMY_HASH, createApiToken, hashPassword, verifyPassword, createSession, getUser, renewSession, destroySession, cookieHeader, clearCookie, loginAllowed, loginFailed, loginOk, COOKIE };

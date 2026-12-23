@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pipeline } = require('node:stream');
-const { openDb, tx } = require('./db');
+const { openDb, tx, plain } = require('./db');
 const auth = require('./auth');
 const { parseCsv, rowsToRecords } = require('./csv');
 const { lookupBarcode, fetchImage, sniffImage } = require('./lookup');
@@ -215,9 +215,9 @@ function listThings(q) {
     where.push(`t.id IN (${ids.map(() => '?').join(',')})`); args.push(...ids);
   }
   if (q.q) {
-    for (const w of String(q.q).toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8)) {
-      where.push(`(lower(t.name) LIKE ? ESCAPE '\\' OR lower(t.description) LIKE ? ESCAPE '\\' OR lower(t.notes) LIKE ? ESCAPE '\\' OR t.barcode LIKE ? ESCAPE '\\'
-        OR EXISTS (SELECT 1 FROM thing_tags tt JOIN tags g ON g.id = tt.tag_id WHERE tt.thing_id = t.id AND lower(g.name) LIKE ? ESCAPE '\\'))`);
+    for (const w of plain(q.q).split(/\s+/).filter(Boolean).slice(0, 8)) {
+      where.push(`(plain(t.name) LIKE ? ESCAPE '\\' OR plain(t.description) LIKE ? ESCAPE '\\' OR plain(t.notes) LIKE ? ESCAPE '\\' OR t.barcode LIKE ? ESCAPE '\\'
+        OR EXISTS (SELECT 1 FROM thing_tags tt JOIN tags g ON g.id = tt.tag_id WHERE tt.thing_id = t.id AND plain(g.name) LIKE ? ESCAPE '\\'))`);
       const like = `%${w.replace(/[\\%_]/g, '\\$&')}%`; // % en _ letterlijk zoeken
       args.push(like, like, like, like, like);
     }
@@ -242,6 +242,7 @@ function listThings(q) {
     const days = Math.max(0, Math.min(3650, Number(q.expiring) || 0));
     where.push("t.expires_on IS NOT NULL AND t.expires_on <= date(?, ?)"); args.push(today(), `+${days} days`);
   }
+  if (q.zero === '1') where.push('t.is_container = 0 AND t.quantity <= 0'); // "Heb ik nog niet"
   if (q.favourite === '1') where.push('t.favourite = 1');
   // condition=nib of condition=nib,opened; 'none' = staat onbekend.
   if (q.condition) {
@@ -1032,12 +1033,16 @@ route('POST', '/api/things/bulk', USER, async ({ req, user }) => {
 
 // ---------- dubbelen vinden en samenvoegen ----------
 const normName = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+// Elke spoel uit Spoolman is een eigen ding, ook als er drie dezelfde naast elkaar liggen: nooit samenvoegen.
+const spoolThings = () => new Set(db.prepare('SELECT thing_id FROM spoolman_links').all().map((r) => r.thing_id));
 function findDuplicates() {
   const map = allNames();
+  const spools = spoolThings();
   const pathKey = (id) => pathOf(map, id).map((p) => normName(p.name)).join('›');
   const imgCount = new Map(db.prepare('SELECT thing_id, COUNT(*) c FROM images GROUP BY thing_id').all().map((r) => [r.thing_id, r.c]));
   const groups = new Map();
   for (const t of map.values()) {
+    if (spools.has(t.id)) continue;
     const key = `${t.is_container ? 'c' : 'i'}|${t.parent_id ? pathKey(t.parent_id) : ''}|${normName(t.name)}`;
     (groups.get(key) || groups.set(key, []).get(key)).push(t.id);
   }
@@ -1066,8 +1071,8 @@ function findDuplicates() {
   const byCode = db.prepare(`SELECT barcode, GROUP_CONCAT(id) ids FROM things WHERE is_container = 0 AND barcode IS NOT NULL AND barcode != ''
     GROUP BY barcode HAVING COUNT(*) > 1`).all();
   for (const r of byCode) {
-    const ids = r.ids.split(',').map(Number);
-    if (new Set(ids.map((id) => inGroup.get(id) || `x${id}`)).size < 2) continue; // al gedekt door een naamgroep
+    const ids = r.ids.split(',').map(Number).filter((id) => !spools.has(id));
+    if (ids.length < 2 || new Set(ids.map((id) => inGroup.get(id) || `x${id}`)).size < 2) continue; // al gedekt door een naamgroep
     const rows = decorate(db.prepare(`SELECT * FROM things WHERE id IN (${inList(ids)}) ORDER BY id`).all(...ids))
       .map((t) => ({ ...t, path: pathOf(map, t.id).slice(0, -1), subtree: { count: 0, images: imgCount.get(t.id) || 0 } }));
     const best = [...rows].sort((a, b) => (b.image_ids.length - a.image_ids.length) || (a.id - b.id))[0];
@@ -1083,9 +1088,10 @@ function mergeInto(user, keep, drop, sumQty) {
   const d = db.prepare('SELECT * FROM things WHERE id = ?').get(drop);
   if (!k || !d || keep === drop) return;
   if (k.is_container) {
+    const spools = spoolThings();
     for (const child of db.prepare('SELECT * FROM things WHERE parent_id = ? ORDER BY id').all(drop)) {
-      const twin = db.prepare('SELECT * FROM things WHERE parent_id = ? AND is_container = ? ORDER BY id').all(keep, child.is_container)
-        .find((t) => normName(t.name) === normName(child.name));
+      const twin = spools.has(child.id) ? null : db.prepare('SELECT * FROM things WHERE parent_id = ? AND is_container = ? ORDER BY id').all(keep, child.is_container)
+        .find((t) => !spools.has(t.id) && normName(t.name) === normName(child.name));
       if (twin) mergeInto(user, twin.id, child.id, sumQty);
       else db.prepare('UPDATE things SET parent_id = ? WHERE id = ?').run(keep, child.id);
     }
@@ -1109,6 +1115,8 @@ function mergeInto(user, keep, drop, sumQty) {
 function mergeGroup(user, keep, drops, sumQty) {
   const k = db.prepare('SELECT * FROM things WHERE id = ?').get(keep);
   if (!k) throw new HttpError(404, 'Het item dat moet blijven bestaat niet (meer)');
+  const spools = spoolThings();
+  if ([keep, ...drops].some((id) => spools.has(id))) throw bad('Filamentspoelen uit Spoolman kun je niet samenvoegen');
   const valid = drops.filter((id) => id !== keep && db.prepare('SELECT 1 FROM things WHERE id = ? AND is_container = ?').get(id, k.is_container));
   for (const id of valid) if (descendantIds(id).includes(keep)) throw bad('Kan een container niet samenvoegen met iets dat erin zit');
   tx(db, () => { for (const id of valid) mergeInto(user, keep, id, sumQty); });
@@ -1466,6 +1474,10 @@ const server = http.createServer(async (req, res) => {
     if (matched.opts.auth) {
       user = auth.getUser(db, req);
       if (!user) throw new HttpError(401, 'Niet ingelogd');
+      // Actief gebruik verlengt je sessie (hooguit één keer per dag). Niet bij foto's: die bewaart de browser lang.
+      if (user._renew && !/^\/api\/(images|avatars)\//.test(url.pathname)) {
+        res.setHeader('Set-Cookie', auth.cookieHeader(user._token, auth.renewSession(db, user._token), COOKIE_SECURE));
+      }
       if (matched.opts.admin && user.role !== 'admin') throw new HttpError(403, 'Alleen voor beheerders');
     }
     // CSRF-bescherming: schrijfacties moeten een eigen header meesturen (kan cross-site niet zonder CORS).
