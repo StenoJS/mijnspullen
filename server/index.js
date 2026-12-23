@@ -874,7 +874,7 @@ route('POST', '/api/things/:id/images/import', USER, async ({ req, params, user 
 route('GET', '/api/image-search', USER, async ({ query }) => {
   const q = str(query.q, 200);
   if (!q) throw bad('Typ een zoekwoord');
-  try { return { results: await searchImages(q) }; } catch (e) { throw new HttpError(502, e.message); }
+  try { return await searchImages(q); } catch (e) { throw new HttpError(502, e.message); }
 });
 route('GET', '/api/lookup/:code', USER, async ({ params }) => ({ product: await lookupBarcode(params.code) }));
 route('PUT', '/api/images/:id/thumb', USER, async ({ req, params }) => {
