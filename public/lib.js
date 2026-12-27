@@ -100,15 +100,21 @@ export class ApiError extends Error {
   constructor(status, message, data) { super(message); this.status = status; this.data = data; }
 }
 let onUnauthorized = () => {};
+let changedAt = 0; // laatste wijziging: wat daarvóór is opgehaald kan verouderd zijn
 export const CLIENT_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
 export const setUnauthorizedHandler = (fn) => { onUnauthorized = fn; };
 
-export async function api(method, url, body, extraHeaders) {
+export async function api(method, url, body, extraHeaders, signal) {
+  if (method === 'GET') return request(method, url, body, extraHeaders, signal);
+  dataChanged();
+  try { return await request(method, url, body, extraHeaders, signal); } finally { dataChanged(); }
+}
+async function request(method, url, body, extraHeaders, signal) {
   const isRaw = body instanceof Blob;
   let res;
   try {
     res = await fetch(url, {
-      method,
+      method, signal,
       credentials: 'same-origin',
       headers: { 'X-Requested-With': 'mijn-spullen', 'X-Client-Id': CLIENT_ID, ...(body && !isRaw ? { 'Content-Type': 'application/json' } : {}), ...(extraHeaders || {}) },
       body: body ? (isRaw ? body : JSON.stringify(body)) : undefined,
@@ -123,6 +129,99 @@ export async function api(method, url, body, extraHeaders) {
     throw new ApiError(res.status, (data && data.error) || `Fout ${res.status}`, data);
   }
   return data;
+}
+
+// ---------- bewaarde gegevens (slecht bereik) ----------
+// Schermen die je al eens opende staan ook op het toestel. Antwoordt de server niet binnen SLOW_MS (of helemaal niet),
+// dan tonen we die bewaarde versie. Het echte antwoord komt er daarna overheen. Bij goed bereik is alles gewoon live.
+const DATA_CACHE = 'mijn-spullen-data-v1';
+const SLOW_MS = 1000, GIVE_UP_MS = 60000, MAX_SAVED = 80;
+const saved = new Map(); // url -> { text, sent, got, live }: sent = verzoek verstuurd, got = antwoord binnen, live = sinds het openen opgehaald
+const stale = new Map(); // url -> bewaarde versie die nu getoond wordt en nog niet ververst is
+const inFlight = new Set();
+let slow = false, epoch = 0;
+let onFresh = () => {}, onStale = () => {};
+let disk = Promise.resolve(); // schrijf- en wisacties netjes na elkaar
+const onDisk = (fn) => { if ('caches' in window) disk = disk.then(fn).catch(() => {}); return disk; };
+
+export function dataChanged() { changedAt = Date.now(); }
+// fresh(url, data): het echte antwoord wijkt af van wat er getoond werd. staleChange(tijd | null): toont het scherm bewaarde gegevens?
+export function onSavedData(fresh, staleChange) { onFresh = fresh; onStale = staleChange; }
+export function clearSaved() {
+  epoch++; saved.clear(); stale.clear(); onStale(null);
+  onDisk(() => caches.delete(DATA_CACHE));
+}
+function save(url, entry) {
+  saved.set(url, entry);
+  onDisk(async () => {
+    const c = await caches.open(DATA_CACHE);
+    await c.put(url, new Response(entry.text, { headers: { 'x-sent': String(entry.sent), 'x-got': String(entry.got) } }));
+    const keys = await c.keys();
+    for (const k of keys.slice(0, Math.max(0, keys.length - MAX_SAVED))) await c.delete(k);
+  });
+}
+async function readSaved(url) {
+  if (saved.has(url) || !('caches' in window)) return saved.get(url) || null;
+  try {
+    await disk;
+    const r = await (await caches.open(DATA_CACHE)).match(url);
+    if (!r) return null;
+    const entry = { text: await r.text(), sent: Number(r.headers.get('x-sent')), got: Number(r.headers.get('x-got')) };
+    if (!saved.has(url)) saved.set(url, entry);
+    return saved.get(url);
+  } catch { return null; }
+}
+const unreachable = (e) => e.status === 0 || (e.status >= 502 && e.status <= 504);
+const setStale = (url, hit) => { if (hit) stale.set(url, hit); else stale.delete(url); onStale(stale.size ? Math.min(...[...stale.values()].map((s) => s.got)) : null); };
+async function fetchAndSave(url, signal) {
+  const mine = epoch, sent = Date.now();
+  inFlight.add(url);
+  try {
+    const data = await api('GET', url, null, null, signal);
+    const got = Date.now();
+    slow = got - sent > SLOW_MS;
+    // Uitgelogd terwijl dit onderweg was: niets meer bewaren.
+    if (mine === epoch) save(url, { text: JSON.stringify(data), sent, got, live: true });
+    return data;
+  } finally { inFlight.delete(url); }
+}
+// Ververst op de achtergrond een scherm dat nu bewaarde gegevens toont.
+async function catchUp(url, hit, req, mine) {
+  try {
+    const data = await req;
+    if (mine !== epoch) return;
+    setStale(url, null);
+    if (JSON.stringify(data) !== hit.text) onFresh(url, data);
+  } catch (e) {
+    if (mine !== epoch || unreachable(e)) return; // nog steeds geen bereik: retrySaved probeert het later weer
+    setStale(url, null);
+    if (e.status !== 401) onFresh(url, null); // bijv. intussen verwijderd: het scherm haalt zelf opnieuw op
+  }
+}
+export function retrySaved() {
+  for (const [url, hit] of stale) if (!inFlight.has(url)) catchUp(url, hit, fetchAndSave(url, AbortSignal.timeout(GIVE_UP_MS)), epoch);
+}
+export async function apiSaved(url) {
+  const hit = await readSaved(url);
+  if (!hit) return fetchAndSave(url);
+  const current = hit.sent > changedAt;
+  // Net binnengekomen over een trage verbinding: niet meteen nog eens ophalen.
+  if (slow && hit.live && current && !stale.has(url) && Date.now() - hit.got < 10000) return JSON.parse(hit.text);
+  const mine = epoch;
+  const req = fetchAndSave(url, AbortSignal.timeout(GIVE_UP_MS));
+  // Na een wijziging klopt de bewaarde versie niet meer: dan wachten we op de server.
+  const late = Symbol('late');
+  let timer;
+  const wait = current ? new Promise((r) => { timer = setTimeout(() => r(late), slow ? 0 : SLOW_MS); }) : new Promise(() => {});
+  try {
+    const first = await Promise.race([req, wait]);
+    if (first !== late) { setStale(url, null); return first; }
+  } catch (e) {
+    if (!unreachable(e) || mine !== epoch) throw e;
+  } finally { clearTimeout(timer); }
+  slow = true;
+  if (mine === epoch) { setStale(url, hit); catchUp(url, hit, req, mine); }
+  return JSON.parse(hit.text);
 }
 
 // ---------- formattering ----------
@@ -181,9 +280,23 @@ export async function shrinkImage(file, maxSide, quality) {
   const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas');
   c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
-  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); // JPEG kent geen doorzichtig: wit in plaats van zwart
+  ctx.drawImage(bmp, 0, 0, c.width, c.height);
   bmp.close?.();
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Verkleinen mislukt'))), 'image/jpeg', quality));
+}
+// Klein plaatje maken voor een foto die al op de server staat (van internet, of buiten de app om toegevoegd).
+export async function makeThumb(imageId) {
+  const r = await fetch(`/api/images/${imageId}`, { credentials: 'same-origin' });
+  if (!r.ok) throw new Error('Foto niet gevonden');
+  const thumb = await shrinkImage(await r.blob(), 320, 0.7);
+  await api('PUT', `/api/images/${imageId}/thumb`, thumb, { 'Content-Type': 'image/jpeg' });
+}
+export async function importPhoto(thingId, body) {
+  const { image } = await api('POST', `/api/things/${thingId}/images/import`, body);
+  await makeThumb(image.id).catch(() => {}); // lukt het nu niet, dan later op de achtergrond
+  return image;
 }
 export async function uploadPhoto(thingId, file) {
   const main = await shrinkImage(file, 1600, 0.82);

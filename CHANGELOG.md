@@ -2,6 +2,18 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.16.0 — snel starten bij slecht bereik (2026-12-27)
+
+- **De app opent meteen.** De app zelf start voortaan uit het geheugen van je telefoon, ook als je bereik slecht is. Een
+  nieuwe versie wordt op de achtergrond opgehaald.
+- **Eerder geopende plekken en items blijven zichtbaar.** Antwoordt de server niet binnen een seconde, dan zie je wat je
+  telefoon bewaard heeft, met bovenaan van wanneer dat is. Zodra er verbinding is, wordt het vanzelf bijgewerkt.
+  Wijzigen kan alleen met verbinding. Bij uitloggen worden de bewaarde gegevens gewist.
+- **Echte kleine plaatjes.** Foto's van internet en foto's die buiten de app om zijn toegevoegd kwamen in lijsten op vol
+  formaat binnen (tot 3,4 MB per stuk). Nieuwe krijgen meteen een klein plaatje, bestaande vanzelf zodra iemand de app
+  op wifi opent. Foto's met een doorzichtige achtergrond krijgen wit in plaats van zwart.
+- **Minder data.** App en lijsten gaan ingepakt over de lijn. Geen databasewijziging.
+
 ## 1.15.1 — plaatje zoeken als Wikimedia druk is (2026-12-23)
 
 - De zoekmachine van Wikimedia Commons is soms even te druk. De app probeert het nu een paar keer opnieuw, en zegt het

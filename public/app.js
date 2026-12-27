@@ -1,4 +1,4 @@
-import { CLIENT_ID, h, flat, icon, api, ApiError, setUnauthorizedHandler, money, num, daysUntil, fmtDate, expiryText, debounce, toast, openDialog, confirmDialog, uploadPhoto, shrinkImage, textOn, legoSetNumber, brickwatchUrl, plain } from './lib.js';
+import { CLIENT_ID, h, flat, icon, api, ApiError, setUnauthorizedHandler, money, num, daysUntil, fmtDate, expiryText, debounce, toast, openDialog, confirmDialog, uploadPhoto, importPhoto, makeThumb, shrinkImage, apiSaved, onSavedData, retrySaved, clearSaved, dataChanged, textOn, legoSetNumber, brickwatchUrl, plain } from './lib.js';
 import { nfcSupported, readTag, linkTag } from './nfc.js';
 import { qrSvg } from './qr.js';
 
@@ -15,12 +15,14 @@ setUnauthorizedHandler(() => { if (S.me) { S.me = null; renderAuth('login'); } }
 
 async function boot() {
   try {
-    const st = await api('GET', '/api/setup-status');
+    // Tegelijk ophalen: scheelt wachten als de verbinding traag is.
+    const orError = (p) => p.catch((e) => e);
+    const [st, me, tags] = await Promise.all([apiSaved('/api/setup-status'), orError(apiSaved('/api/me')), orError(apiSaved('/api/tags'))]);
     S.version = st.version;
     if (st.needsSetup) return renderAuth('setup');
-    const me = await api('GET', '/api/me');
+    if (me instanceof Error) throw me;
     S.me = me.user; S.ai = !!me.ai;
-    await start();
+    await start(tags instanceof Error ? null : tags);
   } catch (e) {
     if (e.status === 401) return renderAuth('login');
     app.replaceChildren(h('p', { class: 'boot' }, e.message || 'Kan de server niet bereiken'),
@@ -28,14 +30,41 @@ async function boot() {
   }
 }
 
-async function start() {
-  await loadTags();
+async function start(tags) {
+  if (tags) S.tags = tags.tags; else await loadTags();
   connectEvents();
   window.addEventListener('hashchange', route);
   await route();
+  setTimeout(() => fillThumbs().catch(() => {}), 5000);
 }
 
-async function loadTags() { S.tags = (await api('GET', '/api/tags')).tags; }
+async function loadTags() { S.tags = (await apiSaved('/api/tags')).tags; }
+
+// ============ slecht bereik ============
+// Bij traag of geen bereik toont de app wat op het toestel bewaard is (apiSaved in lib.js), met een balkje erboven.
+const kickRefresh = debounce(() => { if (refresh) refresh(); }, 250);
+const netBar = document.getElementById('net');
+let netTimer = null;
+onSavedData((url, data) => {
+  if (url === '/api/tags' && data) S.tags = data.tags;
+  if (url === '/api/me' && data && S.me) { S.me = data.user; S.ai = !!data.ai; }
+  if (url !== '/api/setup-status') kickRefresh();
+}, (since) => {
+  clearTimeout(netTimer);
+  if (!since) { netBar.hidden = true; return; }
+  // Even wachten: komt het echte antwoord zo binnen, dan hoeft het balkje niet te knipperen.
+  netTimer = setTimeout(() => { netBar.textContent = `Slecht bereik. Je ziet de gegevens van ${fmtDate(since)}.`; netBar.hidden = false; }, netBar.hidden ? 1500 : 0);
+});
+window.addEventListener('online', () => retrySaved());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) retrySaved(); });
+setInterval(() => { if (!document.hidden) retrySaved(); }, 15000);
+
+// Foto's zonder klein plaatje (buiten de app om toegevoegd) krijgen er op de achtergrond een. Niet over mobiel internet.
+async function fillThumbs() {
+  const c = navigator.connection || {};
+  if (!S.me || c.saveData || c.type === 'cellular' || (c.effectiveType && c.effectiveType !== '4g')) return;
+  await makeMissingThumbs(() => {});
+}
 const tagById = (id) => S.tags.find((t) => t.id === id);
 function tagsFlat() {
   const out = [];
@@ -49,21 +78,22 @@ function tagsFlat() {
 function connectEvents() {
   if (events) events.close();
   events = new EventSource('/api/events');
-  const kick = debounce(() => { if (refresh) refresh(); }, 250);
   // Verbinding weg geweest (telefoon in slaap, server herstart)? Dan zijn er wijzigingen gemist: opnieuw ophalen.
   let opened = false;
-  events.onopen = async () => { if (opened) { await loadTags().catch(() => {}); kick(); } opened = true; };
+  events.onopen = async () => { if (opened) { dataChanged(); await loadTags().catch(() => {}); kickRefresh(); } opened = true; };
   events.onmessage = async (m) => {
     let ev; try { ev = JSON.parse(m.data); } catch { return; }
     if (ev.src && ev.src === CLIENT_ID) return;
+    dataChanged();
     if (ev.kind === 'tag') await loadTags().catch(() => {});
-    kick();
+    kickRefresh();
   };
 }
 
 // ============ inloggen ============
 function renderAuth(mode) {
   if (events) { events.close(); events = null; }
+  clearSaved(); // niets van een vorige gebruiker op het toestel laten staan
   refresh = null;
   const err = h('div', { class: 'error', role: 'alert' });
   const u = h('input', { name: 'username', autocomplete: 'username', required: true, autocapitalize: 'none' });
@@ -477,9 +507,9 @@ let homeQ = ''; // zoektekst op het startscherm (blijft staan bij live updates)
 async function viewBrowse(id, token) {
   const load = async () => {
     const [cur, list, stats] = await Promise.all([
-      id ? api('GET', `/api/things/${id}`) : null,
-      api('GET', favOnly ? `/api/things?favourite=1${id ? `&scope=${id}` : ''}` : `/api/things?parent=${id || 'root'}`),
-      id ? null : api('GET', '/api/stats'),
+      id ? apiSaved(`/api/things/${id}`) : null,
+      apiSaved(favOnly ? `/api/things?favourite=1${id ? `&scope=${id}` : ''}` : `/api/things?parent=${id || 'root'}`),
+      id ? null : apiSaved('/api/stats'),
     ]);
     if (stale(token)) return;
     const typing = document.activeElement && document.activeElement.name === 'q'; // live update tijdens het typen: focus houden
@@ -919,7 +949,7 @@ async function reuseBox(b, parentId, parentName) {
 // ============ item bekijken/bewerken ============
 async function viewThing(id, q, token) {
   let t = null;
-  if (id) t = (await api('GET', `/api/things/${id}`)).thing;
+  if (id) t = (await apiSaved(`/api/things/${id}`)).thing;
   if (stale(token)) return;
   const isNew = !t;
   const f = isNew
@@ -1028,7 +1058,7 @@ async function viewThing(id, q, token) {
       dirty = true;
       if (p.image_url && !images.length && !pending.length) {
         if (isNew) pendingImageUrl = p.image_url;
-        else { try { const im = (await api('POST', `/api/things/${id}/images/import`, { url: p.image_url })).image; ownChange(im.thing_version); images.push(im); drawPhotos(); } catch { /* geen foto, geen probleem */ } }
+        else { try { const im = await importPhoto(id, { url: p.image_url }); ownChange(im.thing_version); images.push(im); drawPhotos(); } catch { /* geen foto, geen probleem */ } }
       }
       toast(`Gevonden: ${p.name}${p.image_url && (isNew ? pendingImageUrl : true) ? ' (met productfoto)' : ''}`);
       drawPhotos();
@@ -1116,7 +1146,7 @@ async function viewThing(id, q, token) {
     if (isNew) { pending.push({ web: pick.url, thumb: pick.thumb }); dirty = true; drawPhotos(); return; }
     photoBox.classList.add('busy');
     try {
-      const im = (await api('POST', `/api/things/${id}/images/import`, { url: pick.url })).image;
+      const im = await importPhoto(id, { url: pick.url });
       ownChange(im.thing_version); images.push(im); drawPhotos(); toast('Plaatje toegevoegd');
     } catch (ex) { toast(ex.message, true); } finally { photoBox.classList.remove('busy'); }
   };
@@ -1189,7 +1219,7 @@ async function viewThing(id, q, token) {
   // Bestaand item: na het opslaan de opgezochte foto ophalen; de server vervangt de oude pas als dat gelukt is.
   const savePhoto = async () => {
     if (!pendingImageUrl) return true;
-    try { await api('POST', `/api/things/${id}/images/import`, { url: pendingImageUrl, replace: replaceImageId }); return true; }
+    try { await importPhoto(id, { url: pendingImageUrl, replace: replaceImageId }); return true; }
     catch (ex) { toast(`Opgeslagen, maar de foto is niet bijgewerkt: ${ex.message}`, true); return false; }
   };
   const save = async (ev) => {
@@ -1204,8 +1234,8 @@ async function viewThing(id, q, token) {
     try {
       if (isNew) {
         const r = await api('POST', '/api/things', body);
-        for (const file of pending) { try { if (file.web) await api('POST', `/api/things/${r.thing.id}/images/import`, { url: file.web }); else await uploadPhoto(r.thing.id, file); } catch (ex) { toast(ex.message, true); } }
-        if (pendingImageUrl && !pending.length) await api('POST', `/api/things/${r.thing.id}/images/import`, { url: pendingImageUrl }).catch(() => {});
+        for (const file of pending) { try { if (file.web) await importPhoto(r.thing.id, { url: file.web }); else await uploadPhoto(r.thing.id, file); } catch (ex) { toast(ex.message, true); } }
+        if (pendingImageUrl && !pending.length) await importPhoto(r.thing.id, { url: pendingImageUrl }).catch(() => {});
         toast('Opgeslagen');
         goTo(f.is_container ? `#/c/${r.thing.id}` : (f.parent_id ? `#/c/${f.parent_id}` : '#/'));
       } else {
@@ -1280,9 +1310,9 @@ async function viewThing(id, q, token) {
   // live: iemand anders wijzigde dit item
   if (!isNew) refresh = async () => {
     try {
-      const cur = (await api('GET', `/api/things/${id}`)).thing;
+      const cur = (await apiSaved(`/api/things/${id}`)).thing;
       if (stale(token)) return;
-      if (cur.version === t.version) return;
+      if (cur.version <= t.version) return; // lager: een bewaarde versie van vóór onze eigen wijziging
       if (!dirty) { route(); return; }
       bannerBox.replaceChildren(h('div', { class: 'banner' }, `${cur.updated_by_name || 'Iemand'} heeft dit item gewijzigd.`, h('button', { class: 'btn sm', onclick: () => route() }, 'Verversen')));
     } catch (ex) { if (ex.status === 404 && !stale(token)) { toast('Dit item is verwijderd', true); location.hash = back; } }
@@ -1620,7 +1650,7 @@ function serialScan(parentId) {
         if (found.length) { add('err', `${found[0].name} staat al in ${found[0].path.map((p) => p.name).join(' › ') || 'het hoofdniveau'}; niet dubbel aangemaakt`); return; }
         const p = (await api('GET', `/api/lookup/${encodeURIComponent(code)}`).catch(() => ({}))).product;
         const t = (await api('POST', '/api/things', { name: p ? p.name : `Onbekend product ${code}`, description: p ? p.description : '', barcode: code, quantity: 1, parent_id: parentId || null })).thing;
-        if (p && p.image_url) api('POST', `/api/things/${t.id}/images/import`, { url: p.image_url }).catch(() => {});
+        if (p && p.image_url) importPhoto(t.id, { url: p.image_url }).catch(() => {});
         add('new', `Nieuw: ${t.name}`); count++;
       } catch (ex) { add('err', `${code}: ${ex.message}`); }
     };
@@ -2057,13 +2087,7 @@ async function makeMissingThumbs(onProgress) {
   const { ids } = await api('GET', '/api/images-without-thumb');
   let done = 0;
   for (const id of ids) {
-    try {
-      const r = await fetch(`/api/images/${id}`, { credentials: 'same-origin' });
-      if (r.ok) {
-        const thumb = await shrinkImage(await r.blob(), 320, 0.7);
-        await api('PUT', `/api/images/${id}/thumb`, thumb, { 'Content-Type': 'image/jpeg' });
-      }
-    } catch { /* volgende */ }
+    try { await makeThumb(id); } catch { /* volgende */ }
     onProgress(++done, ids.length);
   }
   return ids.length;
@@ -2231,5 +2255,16 @@ function userDialog(u) {
 }
 
 // service worker (alleen app-shell; API blijft altijd online)
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  // De app start uit het geheugen van het toestel; een nieuwe versie wordt daarna op de achtergrond opgehaald.
+  const wasControlled = !!navigator.serviceWorker.controller;
+  let touched = false;
+  for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => { touched = true; }, { once: true, capture: true });
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!wasControlled) return; // eerste installatie
+    if (!touched) location.reload();
+    else toast('Er is een nieuwe versie van de app', false, { label: 'Verversen', fn: () => location.reload() });
+  });
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
 boot();
