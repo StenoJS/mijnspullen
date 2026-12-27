@@ -1,5 +1,6 @@
 'use strict';
 const http = require('node:http');
+const zlib = require('node:zlib');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -89,9 +90,15 @@ async function readJson(req, limit = MAX_JSON) {
   return v;
 }
 
+const acceptsGzip = (req) => /\bgzip\b/.test(String((req && req.headers['accept-encoding']) || ''));
 function send(res, status, body, headers = {}) {
   const isBuf = Buffer.isBuffer(body);
-  const payload = isBuf ? body : JSON.stringify(body ?? null);
+  let payload = isBuf ? body : JSON.stringify(body ?? null);
+  // Lange lijsten ingepakt versturen: scheelt veel op mobiel internet.
+  if (!isBuf && payload.length > 1400 && acceptsGzip(res.req)) {
+    payload = zlib.gzipSync(payload);
+    res.setHeader('Content-Encoding', 'gzip'); res.setHeader('Vary', 'Accept-Encoding');
+  }
   res.writeHead(status, {
     'Content-Type': isBuf ? 'application/octet-stream' : 'application/json; charset=utf-8',
     'Content-Length': Buffer.byteLength(payload),
@@ -889,15 +896,17 @@ route('PUT', '/api/images/:id/thumb', USER, async ({ req, params }) => {
 });
 // Foto's zonder thumbnail (na een import): de browser maakt ze en stuurt ze terug via PUT /api/images/:id/thumb.
 route('GET', '/api/images-without-thumb', USER, () => ({ ids: db.prepare('SELECT id FROM images WHERE has_thumb = 0 ORDER BY id LIMIT 2000').all().map((r) => r.id) }));
-route('GET', '/api/images/:id', USER, ({ params, query, res }) => {
+route('GET', '/api/images/:id', USER, ({ req, params, query, res }) => {
   const img = db.prepare('SELECT * FROM images WHERE id = ?').get(Number(params.id));
   if (!img) throw new HttpError(404, 'Niet gevonden');
   const useThumb = query.thumb === '1' && img.has_thumb;
   const file = path.join(IMG_DIR, `${img.id}${useThumb ? '.thumb' : ''}.${img.ext}`);
   if (!fs.existsSync(file)) throw new HttpError(404, 'Bestand ontbreekt');
   // Thumbnail gevraagd maar (nog) niet aanwezig: het origineel niet een jaar lang als thumbnail laten cachen.
-  const cache = query.thumb === '1' && !useThumb ? 'private, no-cache' : 'private, max-age=31536000, immutable';
-  res.writeHead(200, { 'Content-Type': img.mime, 'Cache-Control': cache });
+  // Wel met een ETag, zodat hij niet elke keer opnieuw over de lijn hoeft (nummers van foto's worden nooit hergebruikt).
+  const headers = { 'Cache-Control': query.thumb === '1' && !useThumb ? 'private, no-cache' : 'private, max-age=31536000, immutable', ETag: `"${img.id}${useThumb ? 't' : ''}"` };
+  if (req.headers['if-none-match'] === headers.ETag) { res.writeHead(304, headers); return res.end(); }
+  res.writeHead(200, { 'Content-Type': img.mime, ...headers });
   return pipeFile(file, res);
 });
 route('DELETE', '/api/images/:id', USER, ({ req, params, user }) => {
@@ -1434,6 +1443,24 @@ route('POST', '/api/integrations/spoolman/sync', USER, async ({ user }) => {
 
 // ---------- statische bestanden ----------
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
+// App-bestanden (tekst) uit het geheugen, ingepakt en met een ETag: ongewijzigd = niet opnieuw versturen.
+const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16);
+const textFiles = new Map();
+function publicFiles(dir = PUBLIC_DIR) {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? publicFiles(path.join(dir, e.name)) : [path.join(dir, e.name)])).sort();
+}
+function textFile(file) {
+  const swFile = file === path.join(PUBLIC_DIR, 'sw.js');
+  const stamp = (swFile ? publicFiles() : [file]).map((f) => { const st = fs.statSync(f); return `${st.mtimeMs}/${st.size}`; }).join();
+  const known = textFiles.get(file);
+  if (known && known.stamp === stamp) return known;
+  let body = fs.readFileSync(file);
+  // De service worker krijgt een kenmerk van alle app-bestanden mee: verandert er iets, dan haalt elk toestel de nieuwe versie op.
+  if (swFile) body = Buffer.from(body.toString('utf8').replaceAll('__BUILD__', sha(Buffer.concat(publicFiles().map((f) => fs.readFileSync(f))))));
+  const entry = { stamp, body, gz: zlib.gzipSync(body, { level: 9 }), etag: sha(body) };
+  textFiles.set(file, entry);
+  return entry;
+}
 function serveStatic(req, res, pathname) {
   let rel;
   try { rel = decodeURIComponent(pathname); } catch { res.writeHead(400, { 'Content-Type': 'text/plain' }); return res.end('Ongeldig adres'); }
@@ -1444,10 +1471,18 @@ function serveStatic(req, res, pathname) {
     return res.end('Niet gevonden');
   }
   const ext = path.extname(file);
+  if (/^\.(html|js|css|webmanifest|svg)$/.test(ext)) {
+    const f = textFile(file), gzip = acceptsGzip(req);
+    // App-code altijd hervalideren, zodat een nieuwe versie direct overal actief is; iconen mogen langer.
+    const headers = { 'Cache-Control': ext === '.svg' ? 'public, max-age=86400' : 'no-cache', ETag: `W/"${f.etag}"`, Vary: 'Accept-Encoding' };
+    if (req.headers['if-none-match'] === headers.ETag) { res.writeHead(304, headers); return res.end(); }
+    const body = gzip ? f.gz : f.body;
+    res.writeHead(200, { ...headers, 'Content-Type': MIME[ext], 'Content-Length': body.length, ...(gzip ? { 'Content-Encoding': 'gzip' } : {}) });
+    return res.end(req.method === 'HEAD' ? undefined : body);
+  }
   res.writeHead(200, {
     'Content-Type': MIME[ext] || 'application/octet-stream',
-    // App-code altijd hervalideren, zodat een nieuwe versie direct overal actief is; iconen mogen langer.
-    'Cache-Control': /\.(html|js|css|webmanifest)$/.test(rel) ? 'no-cache' : 'public, max-age=86400',
+    'Cache-Control': 'public, max-age=86400',
   });
   pipeFile(file, res);
 }

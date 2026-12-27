@@ -4,6 +4,9 @@ Mijn Spullen onthoudt waar je spullen liggen. Iedereen in huis heeft een eigen a
 wijzigingen van anderen verschijnen meteen. Open de app op https://spullen.steno.nl en kies in je browser
 *Toevoegen aan startscherm* (Chrome op Android: menu ⋮ → *App installeren*), dan werkt hij als een gewone app.
 
+Bij slecht bereik opent de app met wat je telefoon bewaard heeft van plekken en items die je eerder opende. Bovenaan staat
+dan van wanneer die gegevens zijn; ze worden vanzelf bijgewerkt. Zoeken en wijzigen kan alleen met verbinding.
+
 ## In het kort
 
 | Ik wil… | Zo doe je dat |

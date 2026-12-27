@@ -21,6 +21,7 @@
 html, body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 [hidden] { display: none !important; }
 body { min-height: 100dvh; overflow-wrap: anywhere; }  /* lange geplakte teksten breken de layout niet */
+#net { background: var(--warn-soft); color: var(--warn); padding: calc(6px + env(safe-area-inset-top)) 12px 6px; text-align: center; font-size: .85rem; }
 .boot { padding: 40px 16px; color: var(--muted); text-align: center; }
 button, input, select, textarea { font: inherit; color: inherit; }
 a { color: var(--accent); }
@@ -233,7 +234,7 @@ svg.qr { width: 100%; height: 100%; display: block; }
 .lbl.box svg.qr { width: max(calc(var(--qs) * .55), 44px); height: max(calc(var(--qs) * .55), 44px); }
 
 @media print {
-  .topbar, .nav, .fab, .noprint, #toasts { display: none !important; }
+  .topbar, .nav, .fab, .noprint, #toasts, #net { display: none !important; }
   html, body { background: #fff !important; }
   main { padding: 0 !important; }
   .shell { max-width: none; }
