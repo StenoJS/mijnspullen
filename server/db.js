@@ -4,7 +4,7 @@ const { DatabaseSync } = require('node:sqlite');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 8;
 
 // Kleine letters zonder accenten: "Café" → "cafe". Gebruikt voor zoeken (ook in SQL, als plain(kolom)).
 const plain = (s) => (s == null ? '' : String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase());
@@ -200,6 +200,10 @@ function migrate(db, dataDir) {
         log.run(null, 'tag', `Tag "${g.name}" weggehaald: is nu de staat Lege doos (${n} item${n === 1 ? '' : 's'}; update 1.3.1)`, at);
       }
     });
+  }
+  if (current < 8 && !db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'theme'").get()) {
+    // Themakleur per gebruiker; NULL = groen (de standaard). Additief.
+    db.exec('ALTER TABLE users ADD COLUMN theme TEXT;');
   }
   db.prepare("INSERT INTO meta(key,value) VALUES('schema_version',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
     .run(String(SCHEMA_VERSION));

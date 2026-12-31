@@ -520,7 +520,7 @@ function createUser(b, role) {
 function startSession(res, userId, user) {
   const s = auth.createSession(db, userId);
   res.setHeader('Set-Cookie', auth.cookieHeader(s.token, s.expires, COOKIE_SECURE));
-  return { user: { id: user.id, username: user.username, display_name: user.display_name, role: user.role, avatar_at: avatarAt(user.id) } };
+  return { user: publicUser(user) };
 }
 
 route('POST', '/api/login', PUBLIC, async ({ req, res }) => {
@@ -543,8 +543,18 @@ route('POST', '/api/logout', USER, ({ res, user }) => {
   res.setHeader('Set-Cookie', auth.clearCookie(COOKIE_SECURE));
   return { ok: true };
 });
-const avatarAt = (id) => (db.prepare('SELECT avatar_at FROM users WHERE id = ?').get(id) || {}).avatar_at || null;
-route('GET', '/api/me', USER, ({ user }) => ({ user: { id: user.id, username: user.username, display_name: user.display_name, role: user.role, avatar_at: avatarAt(user.id) }, version: VERSION, ai: ai.configured() }));
+const THEMES = ['groen', 'geel', 'oranje', 'roze', 'paars', 'blauw', 'grijs']; // zelfde namen als in public/theme.js
+const publicUser = (user) => {
+  const u = db.prepare('SELECT avatar_at, theme FROM users WHERE id = ?').get(user.id) || {};
+  return { id: user.id, username: user.username, display_name: user.display_name, role: user.role, avatar_at: u.avatar_at || null, theme: u.theme || THEMES[0] };
+};
+route('GET', '/api/me', USER, ({ user }) => ({ user: publicUser(user), version: VERSION, ai: ai.configured() }));
+route('PUT', '/api/me/theme', USER, async ({ req, user }) => {
+  const { theme } = await readJson(req);
+  if (!THEMES.includes(theme)) throw bad('Onbekende themakleur');
+  db.prepare('UPDATE users SET theme = ? WHERE id = ?').run(theme, user.id);
+  return { theme };
+});
 // Profielfoto: de browser maakt er een vierkante JPEG van; zonder foto toont de app een rondje met de eerste letter.
 const avatarFile = (id) => path.join(IMG_DIR, `avatar-${id}.jpg`);
 route('PUT', '/api/me/avatar', USER, async ({ req, user }) => {

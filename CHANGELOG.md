@@ -2,6 +2,13 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.17.0 — themakleur kiezen (2026-12-31)
+
+- **Kies je eigen kleur.** Onder *Meer → Themakleur* kies je groen (zoals het was), geel, oranje, roze, paars, blauw of
+  grijs. Knoppen, iconen, achtergrond en statusbalk kleuren meteen mee, in de lichte en de donkere weergave.
+- De keuze hoort bij je account: je ziet hem op al je toestellen, en andere gebruikers houden hun eigen kleur.
+- Database: een extra kolom bij gebruikers (schema 8). Bestaande gegevens veranderen niet.
+
 ## 1.16.0 — snel starten bij slecht bereik (2026-12-27)
 
 - **De app opent meteen.** De app zelf start voortaan uit het geheugen van je telefoon, ook als je bereik slecht is. Een
