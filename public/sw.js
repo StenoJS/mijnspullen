@@ -4,7 +4,7 @@
 // API-verkeer gaat hier altijd langs; de gegevens bij slecht bereik regelt apiSaved in lib.js.
 const PREFIX = 'mijn-spullen-shell-';
 const CACHE = PREFIX + '__BUILD__';
-const SHELL = ['/', '/style.css', '/app.js', '/lib.js', '/nfc.js', '/qr.js', '/vendor/qrcode.js', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png'];
+const SHELL = ['/', '/style.css', '/theme.js', '/app.js', '/lib.js', '/nfc.js', '/qr.js', '/vendor/qrcode.js', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'no-cache' })))).then(() => self.skipWaiting()));
 });

@@ -21,7 +21,7 @@ async function boot() {
     S.version = st.version;
     if (st.needsSetup) return renderAuth('setup');
     if (me instanceof Error) throw me;
-    S.me = me.user; S.ai = !!me.ai;
+    S.me = me.user; S.ai = !!me.ai; window.appTheme.set(S.me.theme);
     await start(tags instanceof Error ? null : tags);
   } catch (e) {
     if (e.status === 401) return renderAuth('login');
@@ -47,7 +47,7 @@ const netBar = document.getElementById('net');
 let netTimer = null;
 onSavedData((url, data) => {
   if (url === '/api/tags' && data) S.tags = data.tags;
-  if (url === '/api/me' && data && S.me) { S.me = data.user; S.ai = !!data.ai; }
+  if (url === '/api/me' && data && S.me) { S.me = data.user; S.ai = !!data.ai; window.appTheme.set(S.me.theme); }
   if (url !== '/api/setup-status') kickRefresh();
 }, (since) => {
   clearTimeout(netTimer);
@@ -106,7 +106,7 @@ function renderAuth(mode) {
       try {
         const body = mode === 'setup' ? { username: u.value, display_name: dn.value, password: pw.value } : { username: u.value, password: pw.value };
         const r = await api('POST', mode === 'setup' ? '/api/setup' : '/api/login', body);
-        S.me = r.user;
+        S.me = r.user; window.appTheme.set(S.me.theme);
         S.ai = !!(await api('GET', '/api/me').catch(() => ({}))).ai;
         await start();
       } catch (ex) { err.textContent = ex.message; btn.disabled = false; }
@@ -2005,6 +2005,8 @@ async function viewMore(token) {
           S.me.avatar_at && h('button', { class: 'btn', onclick: () => setAvatar(null, draw) }, 'Foto weghalen'),
           h('button', { class: 'btn', onclick: pwDialog }, 'Wachtwoord wijzigen'),
           h('button', { class: 'btn', onclick: async () => { try { await api('POST', '/api/logout'); } catch { /* */ } S.me = null; location.hash = '#/'; renderAuth('login'); } }, icon('logout'), 'Uitloggen'))),
+      h('div', { class: 'section-title' }, 'Themakleur'),
+      h('div', { class: 'card' }, themePicker()),
       h('div', { class: 'section-title' }, 'Gebruikers'),
       h('div', { class: 'card' }, users.map((u) => h('div', { class: 'userrow' },
         avatar(u.id === S.me.id ? { ...u, avatar_at: S.me.avatar_at } : u, 36),
@@ -2187,6 +2189,28 @@ function importDialog() {
       h('div', { class: 'dlg-actions' }, h('button', { class: 'btn', type: 'button', onclick: () => close() }, 'Sluiten'), h('button', { class: 'btn primary', type: 'button', onclick: () => go(true) }, 'Controleren')));
   });
 }
+// ============ themakleur ============
+// Een tik kleurt de app meteen; lukt het bewaren niet, dan komt de vorige kleur terug.
+function themePicker() {
+  const { list, set } = window.appTheme;
+  const btns = list.map((t) => h('button', { type: 'button', onclick: () => choose(t.id) }, h('span', { class: 'dot', style: `background:${t.color}` }), t.label));
+  const show = (id) => { set(id); list.forEach((t, i) => btns[i].setAttribute('aria-pressed', String(t.id === id))); };
+  const choose = async (id) => {
+    const before = S.me.theme;
+    if (id === before) return;
+    S.me.theme = id; show(id);
+    try {
+      await api('PUT', '/api/me/theme', { theme: id });
+      apiSaved('/api/me').catch(() => {}); // ook de bewaarde versie op het toestel bijwerken
+    } catch (ex) {
+      if (S.me && S.me.theme === id) { S.me.theme = before; show(before); }
+      toast(ex.message, true);
+    }
+  };
+  show(S.me.theme);
+  return h('div', { class: 'theme-pick', role: 'group', 'aria-label': 'Themakleur' }, btns);
+}
+
 // ============ avatars ============
 // Rondje met de eerste letter (vaste kleur per gebruiker), of de eigen foto als die er is.
 function avatar(u, size = 40) {

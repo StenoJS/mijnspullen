@@ -150,6 +150,9 @@ via *Alle tags…* (vooraan in de rij Tags). Standaard zie je alleen items met *
 ## Je account
 
 Je blijft ingelogd zolang je de app gebruikt; na 30 dagen niet gebruiken log je opnieuw in.
+**Themakleur**: kies onder *Meer → Themakleur* groen, geel, oranje, roze, paars, blauw of grijs. De keuze hoort bij je
+account en geldt op al je toestellen; andere gebruikers houden hun eigen kleur. Licht of donker volgt je toestel. Het
+app-icoon op je beginscherm blijft groen.
 Onder **Meer**: profielfoto, wachtwoord wijzigen, uitloggen en API-tokens (voor Home Assistant of scripts).
 
 ## Voor de beheerder
