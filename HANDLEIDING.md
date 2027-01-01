@@ -132,6 +132,18 @@ Je kunt op **meerdere tags tegelijk** filteren: tik een tag aan en daarna nog ee
 via *Alle tags…* (vooraan in de rij Tags). Standaard zie je alleen items met **alle** gekozen tags (bijvoorbeeld *Kerst* én *Zolder*). Tik op
 *Alle tags samen* om te wisselen naar *Eén van deze tags*. Een gekozen tag haal je weg met ×.
 
+## Vragen aan Home Assistant
+
+Vraag in Home Assistant aan Assist, getypt of met je stem:
+
+- *Waar ligt de boormachine?* / *Waar liggen de AA-batterijen?*
+- *Waar heb ik de kerstballen gelegd?* / *Waar vind ik het plakband?* / *Waar bewaren we de tent?*
+
+Je hoort de plek, met het aantal. Ligt het op meerdere plekken, is het op (aantal 0) of uitgeleend, dan zegt hij dat erbij.
+Bij heel veel treffers (*waar ligt de lego?*) hoor je waar het meeste ligt; vraag dan iets preciezer. De app zoekt in naam,
+tags en omschrijving. Andere vragen (*Waar is…*, *Waar staat…*) gaan eerst langs de AI-assistent, omdat die ook over personen
+of de auto kunnen gaan; die zoekt zo nodig zelf in Mijn Spullen.
+
 ## Scannen, NFC en labels
 
 - **Scannen** werkt met barcodes van producten en met de QR-labels van de app. Een QR-label opent meteen die plek.

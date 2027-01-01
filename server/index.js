@@ -17,6 +17,8 @@ const { createLego } = require('./lego');
 const boxes = require('./boxes');
 const fms = require('./fms');
 const { createSpoolman } = require('./spoolman');
+const where = require('./where');
+const { createAssist } = require('./assist');
 
 const VERSION = require('../package.json').version;
 const PORT = Number(process.env.PORT || 3000);
@@ -281,6 +283,13 @@ function listThings(q) {
   const names = allNames();
   return { things: decorate(rows).map((r) => ({ ...r, path: pathOf(names, r.id).slice(0, -1) })), total };
 }
+
+// "Waar ligt …?": antwoord in een gewone zin, voor Home Assistant (spraak) en scripts.
+function whereIs(question) {
+  return where.answer(db.prepare(`SELECT t.id, t.parent_id, t.name, t.description, t.quantity, t.is_container, t.lent_to,
+    (SELECT group_concat(g.name, ' ') FROM thing_tags tt JOIN tags g ON g.id = tt.tag_id WHERE tt.thing_id = t.id) AS tags FROM things t`).all(), question);
+}
+const assist = createAssist({ conn: ai.conn, answer: whereIs });
 
 function getThing(id) {
   const row = db.prepare('SELECT * FROM things WHERE id = ?').get(id);
@@ -616,6 +625,11 @@ route('PATCH', '/api/users/:id', ADMIN, async ({ req, params, user }) => {
 
 // spullen
 route('GET', '/api/things', USER, ({ query }) => listThings(query));
+route('GET', '/api/where', USER, ({ query }) => {
+  const q = str(query.q, 200);
+  if (!q) throw bad('Geef een vraag mee, bijv. ?q=waar liggen de batterijen');
+  return whereIs(q);
+});
 route('GET', '/api/tree', USER, () => ({ nodes: db.prepare('SELECT id, parent_id, name, is_container FROM things ORDER BY name COLLATE NOCASE').all().map((r) => ({ ...r, is_container: !!r.is_container })) }));
 route('GET', '/api/boxes/numbers', USER, () => boxes.boxNumbers(db.prepare(`SELECT c.id, c.name, c.is_container, c.parent_id, p.name AS parent_name,
   (SELECT COUNT(*) FROM things k WHERE k.parent_id = c.id) AS children,
@@ -928,7 +942,7 @@ route('POST', '/api/ai/contents', USER, async ({ req }) => {
   requireImage(buf, mime);
   try { return await ai.recognizeContents(buf, mime); } catch (e) { throw new HttpError(e.busy ? 503 : 502, e.message); }
 });
-route('GET', '/api/integrations/ai', ADMIN, () => ai.info());
+route('GET', '/api/integrations/ai', ADMIN, () => ({ ...ai.info(), assist: assist.status() }));
 route('PUT', '/api/integrations/ai', ADMIN, async ({ req, user }) => {
   const b = await readJson(req);
   const set = (k, v) => (v ? db.prepare('INSERT OR REPLACE INTO meta(key, value) VALUES(?, ?)').run(k, v) : db.prepare('DELETE FROM meta WHERE key = ?').run(k));
@@ -938,6 +952,7 @@ route('PUT', '/api/integrations/ai', ADMIN, async ({ req, user }) => {
     if (e && !/^ai_task\.[a-z0-9_]+(\s*,\s*ai_task\.[a-z0-9_]+)*$/.test(e)) throw bad('Gebruik ai_task.… (meerdere mag, met komma\'s)');
     set('ha_ai_entity', e);
   }
+  if ('token' in b) assist.restart();
   logActivity(user, null, 'settings', `${user.display_name} wijzigde de instellingen voor fotoherkenning`);
   return ai.info();
 });
@@ -1672,6 +1687,7 @@ if (require.main === module) {
   try { renameBoxes(); } catch (e) { console.error('Dozen hernoemen mislukt:', e.message); }
   jobs.start();
   spoolman.start();
+  assist.start();
   server.listen(PORT, () => console.log(`Mijn Spullen ${VERSION} luistert op :${PORT} (data: ${DATA_DIR})`));
 }
 module.exports = { server, db, jobs };
