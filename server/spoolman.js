@@ -2,7 +2,8 @@
 // Spoolman-sync (1.7.0): elke spoel uit Spoolman wordt een item in Mijn Spullen. Eenrichting: Spoolman is de bron.
 // Koppeling via spoolman_links (spool-id -> item). Opnieuw syncen werkt bij in plaats van dubbel aanmaken.
 // Een veld wordt alleen bijgewerkt als het in Spoolman veranderde sinds de vorige sync; wat je zelf in Mijn Spullen
-// aanpast blijft dus staan. Een lege spoel krijgt aantal 0; een gearchiveerde spoel gaat naar de prullenbak (1.11.0).
+// aanpast blijft dus staan. Uitzondering is het aantal (1.20.0): dat volgt altijd Spoolman, 1 zolang er filament op zit
+// en 0 als de spoel leeg is. Een gearchiveerde spoel gaat naar de prullenbak (1.11.0).
 const fs = require('node:fs');
 const path = require('node:path');
 const boxes = require('./boxes');
@@ -28,20 +29,23 @@ function spoolName(spool) {
   return clean(parts.filter(Boolean).join(' ')) || `Spoel ${spool.id}`;
 }
 
+// Resterend gewicht in gram, of null als Spoolman het niet weet.
+const weightLeft = (spool) => (spool.remaining_weight != null && Number.isFinite(Number(spool.remaining_weight)) ? Number(spool.remaining_weight) : null);
+
 // Wat Spoolman over een spoel zegt, in Mijn Spullen-velden. Deze velden houdt de sync bij.
 function spoolFields(spool) {
   const f = spool.filament || {};
-  const left = Number(spool.remaining_weight);
+  const left = weightLeft(spool);
   const total = Number(spool.initial_weight || f.weight);
   const bits = [
-    Number.isFinite(left) ? `${grams(left)}${total ? ` van ${grams(total)}` : ''} over` : null,
+    left != null ? `${grams(left)}${total ? ` van ${grams(total)}` : ''} over` : null,
     clean(f.material) || null,
     f.diameter ? `${String(f.diameter).replace('.', ',')} mm` : null,
     f.multi_color_hexes ? `kleuren ${String(f.multi_color_hexes).split(',').map((h) => `#${h.trim().replace(/^#/, '').toUpperCase()}`).join(' ')}`
       : f.color_hex ? `kleur #${String(f.color_hex).replace(/^#/, '').toUpperCase()}` : null,
     `Spoolman #${spool.id}`,
   ].filter(Boolean);
-  const empty = spool.archived || (Number.isFinite(left) && left <= 0);
+  const empty = spool.archived || (left != null && left <= 0);
   const price = spool.price ?? f.price;
   return {
     name: spoolName(spool).slice(0, 200),
@@ -239,7 +243,12 @@ function createSpoolman({ db, tx, logActivity, changed, getSetting, setSetting, 
         if (s.archived && removeThing && !cur.is_container) { remove.push({ spool_id: s.id, thing_id: cur.id, name: cur.name }); continue; }
         const prev = JSON.parse(link.synced);
         const set = {};
-        for (const k of ['name', 'description', 'quantity', 'price']) if (want[k] !== prev[k] && want[k] !== cur[k]) set[k] = want[k];
+        // Het aantal volgt Spoolman ook als het hier met de hand is aangepast, behalve als Spoolman het gewicht niet
+        // kent (dan is 1 maar een aanname) of als het item een container is geworden.
+        const follow = weightLeft(s) != null && !cur.is_container;
+        for (const k of ['name', 'description', 'quantity', 'price']) {
+          if (want[k] !== cur[k] && (want[k] !== prev[k] || (k === 'quantity' && follow))) set[k] = want[k];
+        }
         // Verplaatsen alleen als de plek in Spoolman (of de koppeltabel) veranderde én het item nog ligt waar de sync
         // het neerlegde. Zelf verplaatst in Mijn Spullen? Dan blijft het daar.
         const parentId = s.archived ? prev.parent_id : place.parentFor(s.location);
@@ -252,7 +261,7 @@ function createSpoolman({ db, tx, logActivity, changed, getSetting, setSetting, 
           db.prepare(`UPDATE things SET ${keys.map((k) => `${k} = ?`).join(', ')}, version = version + 1, updated_by = ?, updated_at = ? WHERE id = ?`)
             .run(...keys.map((k) => set[k]), user ? user.id : null, at, cur.id);
           const what = [];
-          if ('quantity' in set) what.push(set.quantity === 0 ? 'aantal 0 (spoel leeg of gearchiveerd)' : `aantal ${set.quantity}`);
+          if ('quantity' in set) what.push(set.quantity === 0 ? 'aantal 0 (spoel leeg of gearchiveerd)' : `aantal ${set.quantity} (volgens Spoolman)`);
           if ('parent_id' in set) { what.push('verplaatst'); res.moved++; }
           if ('name' in set) what.push(`naam "${set.name}"`);
           if (what.length) logActivity(user, cur.id, 'update', `Spoolman-sync: "${set.name || cur.name}" ${what.join(', ')}`);
