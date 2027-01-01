@@ -2,6 +2,12 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.24.0 — totaalbedrag per plek (2027-01-01)
+
+- Open een plek en je ziet wat alles daarin samen waard is, ook wat er in dozen in zit. In de lijst staat het bedrag
+  achter het aantal items van elke plek, zodat je plekken kunt vergelijken. Op het startscherm staat het totaal van al je
+  spullen. Items zonder prijs tellen niet mee. Geen databasewijziging.
+
 ## 1.23.0 — totaalbedrag bij Zoeken (2027-01-01)
 
 - Boven de zoekresultaten staat nu wat de gevonden items samen waard zijn (prijs × aantal), voor alles wat bij de

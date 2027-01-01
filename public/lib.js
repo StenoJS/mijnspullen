@@ -259,6 +259,8 @@ export async function apiSaved(url) {
 // ---------- formattering ----------
 const eur = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' });
 export const money = (n) => eur.format(n);
+const eur0 = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+export const euros = (n) => eur0.format(n); // hele euro's, voor in een lijst
 export const num = (n) => new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 2 }).format(n);
 export function daysUntil(iso) {
   if (!iso) return null;

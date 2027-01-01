@@ -1,4 +1,4 @@
-import { CLIENT_ID, h, flat, icon, api, ApiError, setUnauthorizedHandler, money, num, daysUntil, fmtDate, expiryText, debounce, toast, openDialog, confirmDialog, importPhoto, makeThumb, shrinkImage, saveAll, onSavedData, retrySaved, clearSaved, dataChanged, textOn, legoSetNumber, brickwatchUrl, plain, emptyInBrowse } from './lib.js';
+import { CLIENT_ID, h, flat, icon, api, ApiError, setUnauthorizedHandler, money, euros, num, daysUntil, fmtDate, expiryText, debounce, toast, openDialog, confirmDialog, importPhoto, makeThumb, shrinkImage, saveAll, onSavedData, retrySaved, clearSaved, dataChanged, textOn, legoSetNumber, brickwatchUrl, plain, emptyInBrowse } from './lib.js';
 import { nfcSupported, readTag, linkTag } from './nfc.js';
 import { qrSvg } from './qr.js';
 import { apiSaved, change, waiting, openIssues, discard, flush, settleIssue, startOffline, stopOffline } from './offline.js';
@@ -331,7 +331,7 @@ function thingRow(t, { showPath } = {}) {
   const thumb = h('div', { class: 'thumb' }, t.cover_image_id ? h('img', { src: `/api/images/${t.cover_image_id}?thumb=1`, loading: 'lazy', alt: '' }) : icon(t.is_container ? 'folder' : 'box'));
   let sub = '';
   if (showPath && t.path.length) sub = pathLine(t.path);
-  else if (t.is_container) { const n = t.item_total ?? t.child_count; sub = n === 1 ? '1 item' : `${num(n)} items`; }
+  else if (t.is_container) { const n = t.item_total ?? t.child_count; sub = (n === 1 ? '1 item' : `${num(n)} items`) + (t.item_value > 0 ? ` · ${euros(t.item_value)}` : ''); }
   else if (t.description) sub = t.description;
   const row = h('div', { class: 'row' + (t.is_container ? ' container' : '') + (sel.on && sel.ids.has(t.id) ? ' picked' : ''), role: 'link', tabindex: '0', onclick: go, onkeydown: (e) => { if (e.key === 'Enter') go(); } },
     sel.on && h('span', { class: 'pickbox' }, icon('check')),
@@ -555,6 +555,9 @@ async function viewBrowse(id, token) {
     } else {
       main.append(h('nav', { class: 'crumbs', 'aria-label': 'Locatie' }, h('a', { href: '#/' }, 'Alles'), c.path.map((p) => [' › ', h('a', { href: `#/c/${p.id}` }, p.name)]), ' › ', h('b', {}, c.name)));
     }
+    // Totale waarde van alles hier (bij een plek ook wat er dieper in zit).
+    const worth = c ? c.item_value : stats.stats.total_value;
+    if (worth > 0) main.append(h('div', { class: 'filter-note worth', 'data-browse': '1' }, h('span', {}, c ? 'Alles hier samen ' : 'Al je spullen samen ', h('b', {}, money(worth)))));
     // Live zoeken op het startscherm: resultaten verschijnen al tijdens het typen in plaats van de lijst.
     const resultsBox = h('div', { class: 'list' });
     const liveSearch = async (value) => {

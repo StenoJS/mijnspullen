@@ -48,6 +48,8 @@ verbinding is. Tot die tijd staan ze alleen op dat toestel.
   (*2 lege plekken en 5 items op 0 verborgen*) en *Tonen* haalt alles terug. Zet je een item met − op 0, dan blijft het
   staan tot je de plek opnieuw opent; met vegen → **Op 0** verdwijnt het meteen. Bij Zoeken (ook *Heb ik nog niet*), bij
   favorieten en op de boodschappenlijst staan ze er gewoon.
+- **Totaalbedrag**: op het scherm van een plek staat wat alles daarin samen waard is (prijs × aantal, ook van wat er dieper
+  in zit). In de lijst staat het achter het aantal items, in hele euro's. Op het startscherm staat het totaal van alles.
 - **Items** zijn de spullen zelf. Een item heeft een naam, aantal, en naar wens een omschrijving, foto's (tot 10),
   tags, barcode, prijs, houdbaarheidsdatum, een "bijna op"-drempel en notities.
 - **Hoofdfoto**: heeft een item of container meer dan één foto, dan staat linksboven op elke foto een sterretje. Tik

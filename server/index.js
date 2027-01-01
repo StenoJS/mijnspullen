@@ -196,16 +196,20 @@ function decorate(rows) {
   // has_items: staat er ergens in deze container (ook dieper, in dozen erin) minstens één item? Lege dozen en
   // ruimtes verbergt de app bij bladeren; bij zoeken en verplaatsen blijven ze zichtbaar.
   const boxIds = rows.filter((r) => r.is_container).map((r) => r.id);
-  const filled = new Set();
+  // item_value: wat alles in deze container samen waard is (ook dieper): prijs × aantal.
+  const filled = new Set(), worth = new Map();
   if (boxIds.length) {
     for (const r of db.prepare(`WITH RECURSIVE d(root, id) AS (
         SELECT id, id FROM things WHERE id IN (${boxIds.map(() => '?').join(',')})
         UNION ALL SELECT d.root, t.id FROM things t JOIN d ON t.parent_id = d.id)
-      SELECT DISTINCT d.root FROM d JOIN things x ON x.id = d.id WHERE x.is_container = 0`).all(...boxIds)) filled.add(r.root);
+      SELECT d.root, SUM(x.price * x.quantity) v FROM d JOIN things x ON x.id = d.id WHERE x.is_container = 0 GROUP BY d.root`).all(...boxIds)) {
+      filled.add(r.root); worth.set(r.root, Math.round((r.v || 0) * 100) / 100);
+    }
   }
   return rows.map((r) => ({
     ...r,
     has_items: r.is_container ? filled.has(r.id) : undefined,
+    item_value: r.is_container ? worth.get(r.id) || 0 : undefined,
     is_container: !!r.is_container,
     favourite: !!r.favourite,
     tag_ids: tags.get(r.id) || [],
