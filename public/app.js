@@ -1,6 +1,7 @@
-import { CLIENT_ID, h, flat, icon, api, ApiError, setUnauthorizedHandler, money, num, daysUntil, fmtDate, expiryText, debounce, toast, openDialog, confirmDialog, uploadPhoto, importPhoto, makeThumb, shrinkImage, apiSaved, onSavedData, retrySaved, clearSaved, dataChanged, textOn, legoSetNumber, brickwatchUrl, plain, emptyInBrowse } from './lib.js';
+import { CLIENT_ID, h, flat, icon, api, ApiError, setUnauthorizedHandler, money, num, daysUntil, fmtDate, expiryText, debounce, toast, openDialog, confirmDialog, importPhoto, makeThumb, shrinkImage, saveAll, onSavedData, retrySaved, clearSaved, dataChanged, textOn, legoSetNumber, brickwatchUrl, plain, emptyInBrowse } from './lib.js';
 import { nfcSupported, readTag, linkTag } from './nfc.js';
 import { qrSvg } from './qr.js';
+import { apiSaved, change, waiting, openIssues, discard, flush, settleIssue, startOffline, stopOffline } from './offline.js';
 
 const app = document.getElementById('app');
 const S = { me: null, tags: [], version: '', ai: false, aiFile: null };
@@ -31,11 +32,13 @@ async function boot() {
 }
 
 async function start(tags) {
+  await startOffline(S.me, drawNet, () => { loadTags().catch(() => {}); kickRefresh(); });
   if (tags) S.tags = tags.tags; else await loadTags();
   connectEvents();
   window.addEventListener('hashchange', route);
   await route();
-  setTimeout(() => fillThumbs().catch(() => {}), 5000);
+  flush();
+  setTimeout(() => { saveAll().catch(() => {}); fillThumbs().catch(() => {}); }, 5000);
 }
 
 async function loadTags() { S.tags = (await apiSaved('/api/tags')).tags; }
@@ -49,15 +52,28 @@ onSavedData((url, data) => {
   if (url === '/api/tags' && data) S.tags = data.tags;
   if (url === '/api/me' && data && S.me) { S.me = data.user; S.ai = !!data.ai; window.appTheme.set(S.me.theme); }
   if (url !== '/api/setup-status') kickRefresh();
-}, (since) => {
+}, (since) => { savedSince = since; drawNet(); });
+let savedSince = null;
+const changesText = (n) => `${num(n)} wijziging${n === 1 ? '' : 'en'}`;
+function drawNet() {
   clearTimeout(netTimer);
-  if (!since) { netBar.hidden = true; return; }
+  const n = S.me ? waiting().length : 0, ask = S.me ? openIssues().length : 0;
+  if (!savedSince && !n && !ask) { netBar.hidden = true; return; }
   // Even wachten: komt het echte antwoord zo binnen, dan hoeft het balkje niet te knipperen.
-  netTimer = setTimeout(() => { netBar.textContent = `Slecht bereik. Je ziet de gegevens van ${fmtDate(since)}.`; netBar.hidden = false; }, netBar.hidden ? 1500 : 0);
-});
-window.addEventListener('online', () => retrySaved());
-document.addEventListener('visibilitychange', () => { if (!document.hidden) retrySaved(); });
-setInterval(() => { if (!document.hidden) retrySaved(); }, 15000);
+  netTimer = setTimeout(() => {
+    const text = [savedSince && `Slecht bereik. Je ziet de gegevens van ${fmtDate(savedSince)}.`,
+      n && `${changesText(n)} ${n === 1 ? 'wacht' : 'wachten'} op verbinding.`,
+      ask && `${changesText(ask)} ${ask === 1 ? 'vraagt' : 'vragen'} je aandacht.`].filter(Boolean).join(' ');
+    netBar.replaceChildren(text, ...flat((n || ask) && [' ', h('a', { href: '#/sync' }, 'Bekijken')]));
+    netBar.hidden = false;
+  }, netBar.hidden ? 1500 : 0);
+}
+const catchUpNow = () => { if (document.hidden) return; retrySaved(); if (S.me && waiting().length) flush(); };
+window.addEventListener('online', catchUpNow);
+document.addEventListener('visibilitychange', () => { catchUpNow(); if (S.me && !document.hidden) saveAll().catch(() => {}); });
+setInterval(catchUpNow, 15000);
+// Melding na een wijziging: nu opgeslagen, of nog te versturen.
+const doneText = (r, text) => (r.queued ? `${text}. Wordt verstuurd zodra er verbinding is.` : text);
 
 // Foto's zonder klein plaatje (buiten de app om toegevoegd) krijgen er op de achtergrond een. Niet over mobiel internet.
 async function fillThumbs() {
@@ -93,6 +109,7 @@ function connectEvents() {
 // ============ inloggen ============
 function renderAuth(mode) {
   if (events) { events.close(); events = null; }
+  stopOffline(); drawNet(); // wachtende wijzigingen blijven bewaard tot deze gebruiker weer inlogt
   clearSaved(); // niets van een vorige gebruiker op het toestel laten staan
   refresh = null;
   const err = h('div', { class: 'error', role: 'alert' });
@@ -206,6 +223,7 @@ async function route() {
     else if (seg[0] === 'more') await viewMore(token);
     else if (seg[0] === 'labels') await viewLabels(Number(seg[1]) || null, q, token);
     else if (seg[0] === 'shopping') await viewShopping(token);
+    else if (seg[0] === 'sync') viewSync(token);
     else if (seg[0] === 'trash') await viewTrash(token);
     else if (seg[0] === 'duplicates') await viewDuplicates(token);
     else await viewBrowse(null, token);
@@ -341,7 +359,7 @@ function thingRow(t, { showPath } = {}) {
     out = h('output', {}, num(t.quantity));
     const adj = (delta) => async (e) => {
       e.stopPropagation();
-      try { const r = await api('POST', `/api/things/${t.id}/adjust`, { delta }); t.quantity = r.thing.quantity; t.version = r.thing.version; out.textContent = num(r.thing.quantity); }
+      try { const r = await change.adjust(t, delta); t.quantity = r.thing.quantity; t.version = r.thing.version; out.textContent = num(r.thing.quantity); }
       catch (ex) { toast(ex.message, true); }
     };
     row.append(h('div', { class: 'qty', onclick: (e) => e.stopPropagation() },
@@ -459,11 +477,11 @@ function swipeRow(t, row, out) {
       if (how === 'part') { splitDialog(t, to); return; }
     }
     try {
-      const x = await api('PATCH', `/api/things/${t.id}`, { parent_id: to, version: t.version });
+      const x = await change.edit(t, { parent_id: to }, t.version);
       Object.assign(t, x.thing);
       const dest = x.thing.path.length ? x.thing.path[x.thing.path.length - 1].name : 'hoofdniveau';
-      toast(`"${t.name}" naar ${dest}`, false, { label: 'Ongedaan maken', fn: async () => {
-        try { const y = await api('PATCH', `/api/things/${t.id}`, { parent_id: from }); Object.assign(t, y.thing); toast('Teruggezet'); refresh && refresh(); }
+      toast(doneText(x, `"${t.name}" naar ${dest}`), false, { label: 'Ongedaan maken', fn: async () => {
+        try { const y = await change.edit(t, { parent_id: from }); Object.assign(t, y.thing); toast('Teruggezet'); refresh && refresh(); }
         catch (ex) { toast(ex.message, true); }
       } });
       refresh && refresh();
@@ -473,11 +491,11 @@ function swipeRow(t, row, out) {
     const old = t.quantity;
     if (!old) { toast(`"${t.name}" staat al op 0`); return; }
     try {
-      const r = await api('POST', `/api/things/${t.id}/adjust`, { delta: -old });
+      const r = await change.adjust(t, -old);
       t.quantity = r.thing.quantity; t.version = r.thing.version; if (out) out.textContent = num(t.quantity);
       hadStock.delete(t.id); // bewust op 0: bij bladeren meteen uit de lijst
-      toast(`"${t.name}" op 0 gezet`, false, { label: 'Ongedaan maken', fn: async () => {
-        try { const x = await api('POST', `/api/things/${t.id}/adjust`, { delta: old }); t.quantity = x.thing.quantity; t.version = x.thing.version; if (out) out.textContent = num(t.quantity); refresh && refresh(); }
+      toast(doneText(r, `"${t.name}" op 0 gezet`), false, { label: 'Ongedaan maken', fn: async () => {
+        try { const x = await change.adjust(t, old); t.quantity = x.thing.quantity; t.version = x.thing.version; if (out) out.textContent = num(t.quantity); refresh && refresh(); }
         catch (ex) { toast(ex.message, true); }
       } });
       refresh && refresh();
@@ -487,11 +505,11 @@ function swipeRow(t, row, out) {
     const kids = t.child_count, total = t.item_total ?? kids;
     if (t.is_container && kids && !await confirmDialog(`"${t.name}" verwijderen?`, `Alles wat erin zit gaat mee (${num(total)} item${total === 1 ? '' : 's'} direct erin, plus alles daaronder). Je kunt het 30 dagen terugzetten vanuit de prullenbak.`)) return;
     try {
-      const r = await api('DELETE', `/api/things/${t.id}`);
+      const r = await change.remove(t);
       wrap.classList.add('gone');
       setTimeout(() => wrap.remove(), 220);
-      toast(`"${t.name}" naar de prullenbak`, false, { label: 'Ongedaan maken', fn: async () => {
-        try { await api('POST', `/api/trash/${r.trash_id}/restore`); toast('Teruggezet'); refresh && refresh(); }
+      toast(doneText(r, `"${t.name}" naar de prullenbak`), false, { label: 'Ongedaan maken', fn: async () => {
+        try { await r.undo(); toast('Teruggezet'); refresh && refresh(); }
         catch (ex) { toast(ex.message, true); }
       } });
       refresh && refresh();
@@ -517,6 +535,7 @@ async function viewBrowse(id, token) {
     if (stale(token)) return;
     const typing = document.activeElement && document.activeElement.name === 'q'; // live update tijdens het typen: focus houden
     const c = cur && cur.thing;
+    if (c && c.id !== id) { nowReal(`#/c/${c.id}`); return; }
     const parentHref = c ? (c.path.length ? `#/c/${c.path[c.path.length - 1].id}` : '#/') : null;
     const main = shell(c ? c.name : 'Mijn Spullen', {
       tab: 'home', back: parentHref,
@@ -822,7 +841,7 @@ async function scanAndGo(parentId) {
 
 // ============ locatie kiezen ============
 async function pickLocation(excludeId, currentId, onlyContainers) {
-  const { nodes } = await api('GET', '/api/tree');
+  const { nodes } = await apiSaved('/api/tree');
   const kids = new Map();
   nodes.forEach((n) => { const k = n.parent_id || 0; (kids.get(k) || kids.set(k, []).get(k)).push(n); });
   const banned = new Set();
@@ -958,11 +977,12 @@ async function viewThing(id, q, token) {
   let t = null;
   if (id) t = (await apiSaved(`/api/things/${id}`)).thing;
   if (stale(token)) return;
+  if (t && t.id !== id) { nowReal(`#/t/${t.id}`); return; }
   const isNew = !t;
   const f = isNew
     ? { is_container: q.container === '1', name: '', description: '', notes: '', quantity: 1, min_quantity: '', barcode: q.barcode || '', nfc_id: q.nfc || null, price: '', expires_on: '', favourite: false, condition: null, parent_id: q.parent ? Number(q.parent) : null, tag_ids: [], path: [] }
     : { ...t, min_quantity: t.min_quantity ?? '', barcode: t.barcode || '', price: t.price ?? '', expires_on: t.expires_on || '', lent_to: t.lent_to || '', lent_due: t.lent_due || '' };
-  if (isNew && f.parent_id) { const p = (await api('GET', `/api/things/${f.parent_id}`).catch(() => null)); if (p) f.path = [...p.thing.path, { id: p.thing.id, name: p.thing.name }]; else f.parent_id = null; }
+  if (isNew && f.parent_id) { const p = (await apiSaved(`/api/things/${f.parent_id}`).catch(() => null)); if (p) f.path = [...p.thing.path, { id: p.thing.id, name: p.thing.name }]; else f.parent_id = null; }
   const pending = []; // foto's voor een nog niet opgeslagen item
   let pendingImageUrl = null; // productfoto uit Open Food Facts, wordt na opslaan overgenomen
   let replaceImageId = null; // bestaand item: de foto waar pendingImageUrl bij het opslaan voor in de plaats komt
@@ -987,7 +1007,7 @@ async function viewThing(id, q, token) {
     const r = await pickLocation(id, f.parent_id, true);
     if (!r) return;
     f.parent_id = r.id; dirty = true;
-    if (r.id) { const p = await api('GET', `/api/things/${r.id}`); f.path = [...p.thing.path, { id: p.thing.id, name: p.thing.name }]; } else f.path = [];
+    if (r.id) { const p = await apiSaved(`/api/things/${r.id}`); f.path = [...p.thing.path, { id: p.thing.id, name: p.thing.name }]; } else f.path = [];
     drawLoc();
   } });
   // Naam is een Lego-setnummer (bijv. 31077 of "Lego 60050")? Dan naam, omschrijving, tag en foto laten invullen.
@@ -1093,10 +1113,10 @@ async function viewThing(id, q, token) {
     f.tag_ids = ids; drawTags();
     if (isNew) { dirty = true; return; }
     try {
-      const r = await api('PATCH', `/api/things/${id}`, { tag_ids: ids });
+      const r = await change.edit(t, { tag_ids: ids });
       ownChange(r.thing.version);
       t.tag_ids = r.thing.tag_ids;
-      toast('Tags opgeslagen');
+      toast(doneText(r, 'Tags opgeslagen'));
     } catch (ex) { f.tag_ids = prev; drawTags(); toast(ex.message, true); }
   };
   // Bestaand item: de staat (zoals Nieuw in doos) slaat ook meteen op, net als tags.
@@ -1105,10 +1125,10 @@ async function viewThing(id, q, token) {
     f.condition = c;
     if (isNew) { dirty = true; return; }
     try {
-      const r = await api('PATCH', `/api/things/${id}`, { condition: c });
+      const r = await change.edit(t, { condition: c });
       ownChange(r.thing.version);
       t.condition = r.thing.condition;
-      toast(c ? `Staat: ${condName(c)}` : 'Staat leeggemaakt');
+      toast(doneText(r, c ? `Staat: ${condName(c)}` : 'Staat leeggemaakt'));
     } catch (ex) { f.condition = prev; condF.lastChild.replaceWith(condChips(prev, setCondition)); toast(ex.message, true); }
   };
   const drawTags = () => {
@@ -1141,7 +1161,7 @@ async function viewThing(id, q, token) {
     for (const file of e.target.files) {
       try {
         if (isNew) pending.push(file);
-        else { const im = await uploadPhoto(id, file); ownChange(im.thing_version); images.push(im); }
+        else { const im = (await change.photo(t, file)).image; ownChange(im.thing_version); images.push(im); }
       } catch (ex) { toast(ex.message, true); }
     }
     e.target.value = ''; drawPhotos();
@@ -1158,9 +1178,9 @@ async function viewThing(id, q, token) {
     } catch (ex) { toast(ex.message, true); } finally { photoBox.classList.remove('busy'); }
   };
   const drawPhotos = () => photoBox.replaceChildren(...flat(
-    images.map((im) => h('div', { class: 'photo' + (im.id === replaceImageId ? ' replaced' : ''), title: im.id === replaceImageId ? 'Wordt bij opslaan vervangen' : null, onclick: () => window.open(`/api/images/${im.id}`, '_blank') },
+    images.map((im) => im.local ? h('div', { class: 'photo', title: 'Wordt verstuurd zodra er verbinding is' }, h('img', { src: im.local, alt: '' })) : h('div', { class: 'photo' + (im.id === replaceImageId ? ' replaced' : ''), title: im.id === replaceImageId ? 'Wordt bij opslaan vervangen' : null, onclick: () => window.open(`/api/images/${im.id}`, '_blank') },
       h('img', { src: `/api/images/${im.id}?thumb=1`, alt: '' }),
-      images.length > 1 && h('button', { type: 'button', class: 'cover' + (im === images[0] ? ' on' : ''), 'aria-label': im === images[0] ? 'Hoofdfoto' : 'Maak hoofdfoto', 'aria-pressed': String(im === images[0]), title: im === images[0] ? 'Hoofdfoto' : 'Maak hoofdfoto', onclick: async (e) => { e.stopPropagation(); if (im === images[0]) return; try { ownChange((await api('PUT', `/api/images/${im.id}/cover`)).thing_version); images = [im, ...images.filter((x) => x !== im)]; drawPhotos(); } catch (ex) { toast(ex.message, true); } } }, icon('star')),
+      images.filter((x) => !x.local).length > 1 && h('button', { type: 'button', class: 'cover' + (im === images[0] ? ' on' : ''), 'aria-label': im === images[0] ? 'Hoofdfoto' : 'Maak hoofdfoto', 'aria-pressed': String(im === images[0]), title: im === images[0] ? 'Hoofdfoto' : 'Maak hoofdfoto', onclick: async (e) => { e.stopPropagation(); if (im === images[0]) return; try { ownChange((await api('PUT', `/api/images/${im.id}/cover`)).thing_version); images = [im, ...images.filter((x) => x !== im)]; drawPhotos(); } catch (ex) { toast(ex.message, true); } } }, icon('star')),
       h('button', { type: 'button', 'aria-label': 'Foto verwijderen', onclick: async (e) => { e.stopPropagation(); if (!await confirmDialog('Foto verwijderen?', 'Deze foto wordt definitief verwijderd.')) return; try { ownChange((await api('DELETE', `/api/images/${im.id}`)).thing_version); images = images.filter((x) => x.id !== im.id); if (replaceImageId === im.id) replaceImageId = null; drawPhotos(); } catch (ex) { toast(ex.message, true); } } }, icon('x')))),
     pending.map((file, i) => h('div', { class: 'photo' }, h('img', { src: file.web ? file.thumb : URL.createObjectURL(file), alt: '' }), h('button', { type: 'button', 'aria-label': 'Verwijderen', onclick: () => { pending.splice(i, 1); drawPhotos(); } }, icon('x')))),
     pendingImageUrl && h('div', { class: 'photo pending-url' }, pendingImageUrl.startsWith('https://cdn.rebrickable.com/') ? h('img', { src: pendingImageUrl, alt: '' }) : icon('image'), h('small', {}, replaceImageId ? 'vervangt foto' : 'productfoto'), h('button', { type: 'button', 'aria-label': replaceImageId ? 'Oude foto houden' : 'Niet gebruiken', title: replaceImageId ? 'Oude foto houden' : 'Niet gebruiken', onclick: () => { pendingImageUrl = null; replaceImageId = null; drawPhotos(); } }, icon('x'))),
@@ -1214,7 +1234,7 @@ async function viewThing(id, q, token) {
       h('div', { class: 'grid2' }, lendTo, lendDue),
       !isNew && t.lent_to && h('div', { class: 'switch-row' }, h('span', { class: 'meta', style: 'margin:0' }, `Sinds ${fmtDate(t.lent_at)}${t.lent_due ? ` · terug op ${t.lent_due}` : ''}`),
         h('button', { class: 'btn sm primary', type: 'button', onclick: async () => {
-          try { await api('PATCH', `/api/things/${id}`, { lent_to: '', version: t.version }); toast(`"${t.name}" is terug`); dirty = false; route(); } catch (ex) { toast(ex.message, true); }
+          try { toast(doneText(await change.edit(t, { lent_to: '' }, t.version), `"${t.name}" is terug`)); dirty = false; route(); } catch (ex) { toast(ex.message, true); }
         } }, icon('undo'), 'Is terug'))));
   const listBtn = h('button', { type: 'button', class: 'btn sm' + (f.on_list ? ' primary' : ''), onclick: (e) => { f.on_list = !f.on_list; dirty = true; e.currentTarget.classList.toggle('primary', !!f.on_list); } }, icon('cart'), 'Op de lijst');
   const condF = h('div', { class: 'field' }, h('span', { class: 'label' }, 'Staat'), condChips(f.condition || null, setCondition));
@@ -1240,16 +1260,16 @@ async function viewThing(id, q, token) {
     saveBtn.disabled = true; topSave.disabled = true;
     try {
       if (isNew) {
-        const r = await api('POST', '/api/things', body);
-        for (const file of pending) { try { if (file.web) await importPhoto(r.thing.id, { url: file.web }); else await uploadPhoto(r.thing.id, file); } catch (ex) { toast(ex.message, true); } }
-        if (pendingImageUrl && !pending.length) await importPhoto(r.thing.id, { url: pendingImageUrl }).catch(() => {});
-        toast('Opgeslagen');
+        const r = await change.create(body);
+        for (const file of pending) { try { if (!file.web) await change.photo(r.thing, file); else if (r.queued) toast('Het plaatje van internet kan alleen met verbinding; voeg het later toe', true); else await importPhoto(r.thing.id, { url: file.web }); } catch (ex) { toast(ex.message, true); } }
+        if (pendingImageUrl && !pending.length && !r.queued) await importPhoto(r.thing.id, { url: pendingImageUrl }).catch(() => {});
+        toast(doneText(r, 'Opgeslagen'));
         goTo(f.is_container ? `#/c/${r.thing.id}` : (f.parent_id ? `#/c/${f.parent_id}` : '#/'));
       } else {
         try {
-          const r = await api('PATCH', `/api/things/${id}`, { ...body, version: t.version });
+          const r = await change.edit(t, body, t.version);
           dirty = false; t = r.thing;
-          if (await savePhoto()) toast('Opgeslagen');
+          if (await savePhoto()) toast(doneText(r, 'Opgeslagen'));
           goTo(fromSearch ? back : t.is_container ? `#/c/${id}` : (t.parent_id ? `#/c/${t.parent_id}` : '#/'));
         } catch (ex) {
           if (ex.status !== 409) throw ex;
@@ -1260,7 +1280,7 @@ async function viewThing(id, q, token) {
               h('button', { class: 'btn primary', onclick: () => close('overwrite') }, 'Mijn versie opslaan'))));
           if (choice === 'reload') { dirty = false; return route(); }
           if (choice === 'overwrite') {
-            await api('PATCH', `/api/things/${id}`, { ...body, version: ex.data.current.version });
+            await change.edit(ex.data.current, body, ex.data.current.version);
             dirty = false; if (await savePhoto()) toast('Opgeslagen'); goTo(back);
           }
         }
@@ -1287,7 +1307,7 @@ async function viewThing(id, q, token) {
     !isNew && h('div', { class: 'meta' }, `Aangemaakt door ${t.created_by_name || 'onbekend'} op ${fmtDate(t.created_at)}`, h('br'), `Laatst gewijzigd door ${t.updated_by_name || 'onbekend'} op ${fmtDate(t.updated_at)}`, t.expires_on ? h('br') : null, t.expires_on ? expiryText(t.expires_on) : null),
     err,
     h('div', { class: 'actions' }, saveBtn,
-      !isNew && !t.is_container && t.quantity > 1 && h('button', { class: 'btn', type: 'button', onclick: () => {
+      !isNew && id > 0 && !t.is_container && t.quantity > 1 && h('button', { class: 'btn', type: 'button', onclick: () => {
         if (dirty) { toast('Sla eerst je wijzigingen op', true); return; }
         splitDialog(t);
       } }, icon('move'), 'Deel verplaatsen'),
@@ -1295,12 +1315,12 @@ async function viewThing(id, q, token) {
         const kids = t.child_count, total = t.item_total ?? kids;
         if (!await confirmDialog(`"${t.name}" verwijderen?`, kids ? `Alles wat erin zit gaat mee (${num(total)} item${total === 1 ? '' : 's'} direct erin, plus alles daaronder). Je kunt het 30 dagen terugzetten vanuit de prullenbak.` : 'Je kunt het 30 dagen terugzetten vanuit de prullenbak (Meer → Prullenbak).')) return;
         try {
-          const r = await api('DELETE', `/api/things/${id}`);
-          toast(`"${t.name}" naar de prullenbak`, false, { label: 'Ongedaan maken', fn: async () => { try { const x = await api('POST', `/api/trash/${r.trash_id}/restore`); toast('Teruggezet'); location.hash = x.thing.is_container ? `#/c/${x.thing.id}` : `#/t/${x.thing.id}`; } catch (ex) { toast(ex.message, true); } } });
+          const r = await change.remove(t);
+          toast(doneText(r, `"${t.name}" naar de prullenbak`), false, { label: 'Ongedaan maken', fn: async () => { try { const x = await r.undo(), back = (x && x.thing) || t; toast('Teruggezet'); location.hash = back.is_container ? `#/c/${back.id}` : `#/t/${back.id}`; } catch (ex) { toast(ex.message, true); } } });
           goTo(back);
         } catch (ex) { toast(ex.message, true); }
       } }, icon('trash'), 'Verwijderen')));
-  const labelCard = !isNew && h('div', { class: 'card label-card' },
+  const labelCard = !isNew && id > 0 && h('div', { class: 'card label-card' },
     h('div', { class: 'qr-mini' }, qrSvg(thingUrl(t))),
     h('div', { class: 'main' }, h('b', {}, 'Label & NFC'), h('div', { class: 'sub' }, 'Scan deze QR-code of tik de NFC-tag aan om hier direct te komen.'),
       h('div', { class: 'actions' }, h('a', { class: 'btn sm', href: `#/labels/${t.id}?only=1` }, icon('print'), 'Label printen'))));
@@ -1319,11 +1339,58 @@ async function viewThing(id, q, token) {
     try {
       const cur = (await apiSaved(`/api/things/${id}`)).thing;
       if (stale(token)) return;
+      if (cur.id !== id) { if (!dirty) nowReal(`#/t/${cur.id}`); return; }
       if (cur.version <= t.version) return; // lager: een bewaarde versie van vóór onze eigen wijziging
       if (!dirty) { route(); return; }
       bannerBox.replaceChildren(h('div', { class: 'banner' }, `${cur.updated_by_name || 'Iemand'} heeft dit item gewijzigd.`, h('button', { class: 'btn sm', onclick: () => route() }, 'Verversen')));
     } catch (ex) { if (ex.status === 404 && !stale(token)) { toast('Dit item is verwijderd', true); location.hash = back; } }
   };
+}
+
+// Een nieuw item dat zonder verbinding gemaakt is, heeft na het versturen een echt nummer: het adres stilletjes aanpassen.
+function nowReal(href) { navStack[navStack.length - 1] = href; location.replace(href); }
+
+// ============ wachtende wijzigingen ============
+const FIELD = { name: 'Naam', description: 'Omschrijving', notes: 'Notities', quantity: 'Aantal', min_quantity: 'Melden bij', price: 'Prijs', barcode: 'Barcode', nfc_id: 'NFC-tag', expires_on: 'Houdbaar tot', favourite: 'Favoriet', is_container: 'Soort', condition: 'Staat', lent_to: 'Uitgeleend aan', lent_due: 'Terug op', on_list: 'Op de lijst', parent_id: 'Locatie', tag_ids: 'Tags' };
+const valueText = (f, v, text) => (text ? text : f === 'is_container' ? (v ? 'Container' : 'Item') : f === 'favourite' || f === 'on_list' ? (v ? 'Ja' : 'Nee') : f === 'condition' && v ? condName(v) : v == null || v === '' ? 'Leeg' : typeof v === 'number' ? num(v) : v.length > 120 ? v.slice(0, 120) + '…' : v);
+function opText(o) {
+  if (o.kind === 'create') return o.body.is_container ? 'Nieuwe container' : 'Nieuw item';
+  if (o.kind === 'adjust') return `Aantal ${o.delta > 0 ? '+' : '−'}${num(Math.abs(o.delta))}`;
+  if (o.kind === 'photo') return 'Foto erbij';
+  if (o.kind === 'delete') return 'Naar de prullenbak';
+  return `Gewijzigd: ${Object.keys(o.set).map((f) => (FIELD[f] || f).toLowerCase()).join(', ')}`;
+}
+function viewSync(token) {
+  const draw = () => {
+    if (stale(token)) return;
+    const main = shell('Wachtende wijzigingen', { back: '#/', tab: 'home' });
+    const list = waiting(), ask = openIssues();
+    const act = (label, fn, primary) => h('button', { class: 'btn sm' + (primary ? ' primary' : ''), onclick: async (e) => { e.currentTarget.disabled = true; try { await fn(); } catch (ex) { toast(ex.message, true); } draw(); } }, label);
+    if (!list.length && !ask.length) { main.append(h('div', { class: 'empty' }, 'Alles is verstuurd.')); return; }
+    if (ask.length) main.append(h('div', { class: 'section-title' }, 'Kies zelf'), ...ask.map((i) => {
+      const title = i.thing_id > 0 && i.kind !== 'gone' ? h('a', { href: `#/t/${i.thing_id}` }, h('b', {}, i.name)) : h('b', {}, i.name);
+      const card = (text, ...btns) => h('div', { class: 'card ask' }, title, h('p', { class: 'meta' }, text), h('div', { class: 'actions' }, btns));
+      const ok = () => act('Oké', () => settleIssue(i, false));
+      if (i.kind === 'field' && i.place_gone) return card(`De plek waar je dit heen verplaatste bestaat niet meer. Het ligt nu in: ${i.theirs_text}.`, ok());
+      if (i.kind === 'field') return card(`Het veld "${FIELD[i.field] || i.field}" is intussen ook ${i.by ? `door ${i.by} ` : ''}gewijzigd. Welke houden we?`,
+        act(`Van jou: ${valueText(i.field, i.mine, i.mine_text)}`, () => settleIssue(i, true)), act(`Op de server: ${valueText(i.field, i.theirs, i.theirs_text)}`, () => settleIssue(i, false)));
+      if (i.kind === 'delete') return card('Je wilde dit verwijderen, maar het is intussen gewijzigd of er is iets in gelegd.', act('Toch verwijderen', () => settleIssue(i, true)), act('Houden', () => settleIssue(i, false)));
+      if (i.kind === 'gone') return card(`Dit item is intussen verwijderd. Niet verwerkt: ${opText(i.op).toLowerCase()}. Terugzetten kan via Meer → Prullenbak.`, ok());
+      if (i.kind === 'place') return card('De plek waar je dit neerlegde bestaat niet meer. Het nieuwe item staat nu op het hoofdniveau.', ok());
+      return card(`Niet gelukt: ${i.error} (${opText(i.op).toLowerCase()})`, act('Opnieuw proberen', () => settleIssue(i, true)), act('Weggooien', () => settleIssue(i, false)));
+    }));
+    if (list.length) main.append(h('div', { class: 'section-title' }, 'Nog te versturen'),
+      h('p', { class: 'meta', style: 'margin:0 0 10px' }, 'Dit staat alleen nog op dit toestel. Het wordt vanzelf verstuurd zodra de app open is en er verbinding is.'),
+      h('div', { class: 'card' }, list.map((o) => h('div', { class: 'userrow' },
+        h('div', { class: 'main' }, h('b', {}, (o.snap || o.body || {}).name || 'Item'), h('div', { class: 'sub' }, `${opText(o)} · ${fmtDate(o.at)}`)),
+        h('button', { class: 'btn sm danger', 'aria-label': 'Niet versturen', onclick: async () => {
+          if (!await confirmDialog('Deze wijziging weggooien?', o.kind === 'create' ? 'Het nieuwe item verdwijnt, met de wijzigingen die je er daarna aan deed.' : 'Hij wordt dan niet verstuurd.', 'Weggooien')) return;
+          await discard(o); draw();
+        } }, icon('trash'))))),
+      h('div', { class: 'actions' }, act('Nu versturen', async () => { await flush(); if (waiting().length) toast('Nog geen verbinding met de server', true); }, true)));
+  };
+  refresh = draw;
+  draw();
 }
 
 // ============ boodschappen ============
@@ -1440,11 +1507,11 @@ async function contentsDialog(file, parentId) {
           if (madeId) { /* de doos staat er al */ } else if (mode === 'new' && reused) {
             if ((reused.parent_id || null) !== (parentId || null)) await api('PATCH', `/api/things/${reused.id}`, { parent_id: parentId || null });
             target = madeId = reused.id;
-            await uploadPhoto(reused.id, file).catch(() => {}); // komt achter de bestaande foto van de doos
+            await change.photo(reused, file).catch(() => {}); // komt achter de bestaande foto van de doos
           } else if (mode === 'new') {
             const c = (await api('POST', '/api/things', { name: nameI.value.trim() || 'Doos', description: descI.value.trim(), is_container: true, parent_id: parentId || null })).thing;
             target = madeId = c.id;
-            await uploadPhoto(c.id, file).catch(() => {});
+            await change.photo(c, file).catch(() => {});
           }
           for (const x of rows) {
             if (x.saved || !x.on.checked || !x.name.value.trim()) continue;
@@ -2011,7 +2078,10 @@ async function viewMore(token) {
           h('button', { class: 'btn', onclick: () => avatarI.click() }, icon('camera'), S.me.avatar_at ? 'Andere foto' : 'Profielfoto'),
           S.me.avatar_at && h('button', { class: 'btn', onclick: () => setAvatar(null, draw) }, 'Foto weghalen'),
           h('button', { class: 'btn', onclick: pwDialog }, 'Wachtwoord wijzigen'),
-          h('button', { class: 'btn', onclick: async () => { try { await api('POST', '/api/logout'); } catch { /* */ } S.me = null; location.hash = '#/'; renderAuth('login'); } }, icon('logout'), 'Uitloggen'))),
+          h('button', { class: 'btn', onclick: async () => {
+            const n = waiting().length;
+            if (n && !await confirmDialog('Toch uitloggen?', `${changesText(n)} ${n === 1 ? 'is' : 'zijn'} nog niet verstuurd. Ze blijven op dit toestel staan en gaan mee zodra je hier weer inlogt.`, 'Uitloggen', false)) return;
+            try { await api('POST', '/api/logout'); } catch { /* */ } S.me = null; location.hash = '#/'; renderAuth('login'); } }, icon('logout'), 'Uitloggen'))),
       h('div', { class: 'section-title' }, 'Themakleur'),
       h('div', { class: 'card' }, themePicker()),
       h('div', { class: 'section-title' }, 'Gebruikers'),

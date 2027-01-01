@@ -2,6 +2,19 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.21.0 — wijzigen zonder verbinding (2027-01-01)
+
+- **Wijzigen kan nu ook zonder bereik.** Aantal aanpassen, items bewerken en verplaatsen, tags en staat zetten, nieuwe
+  items en containers maken, foto's maken en verwijderen: je ziet het meteen, en de app verstuurt het zodra hij open is en
+  er weer verbinding is. Bovenaan staat hoeveel wijzigingen wachten; met *Bekijken* zie je welke.
+- **Ook plekken die je nog niet eerder opende** zijn zonder bereik te bekijken. De app bewaart daarvoor op de achtergrond
+  een lijst van al je spullen (hooguit één keer per uur, niet met databesparing aan).
+- **Samen wijzigen gaat goed.** Paste iemand anders hetzelfde item intussen aan, dan worden de wijzigingen samengevoegd.
+  Alleen als jullie precies hetzelfde veld veranderden, vraagt de app welke je houdt.
+- **Nooit dubbel.** Raakt alleen het antwoord van de server onderweg kwijt, dan telt de wijziging toch maar één keer.
+- Alleen met verbinding: zoeken, meerdere items tegelijk, een deel verplaatsen, NFC, foto's verwijderen of als hoofdfoto
+  kiezen, en een volle doos verwijderen. Database: één losse hulptabel erbij, bestaande gegevens veranderen niet.
+
 ## 1.20.0 — spoelen volgen Spoolman (2027-01-01)
 
 - **Aantal klopt vanzelf.** Het aantal van een filamentspoel volgt bij elke sync Spoolman: 1 zolang er filament op zit, 0

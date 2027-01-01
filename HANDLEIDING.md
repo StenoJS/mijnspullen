@@ -5,7 +5,21 @@ wijzigingen van anderen verschijnen meteen. Open de app op https://spullen.steno
 *Toevoegen aan startscherm* (Chrome op Android: menu ⋮ → *App installeren*), dan werkt hij als een gewone app.
 
 Bij slecht bereik opent de app met wat je telefoon bewaard heeft van plekken en items die je eerder opende. Bovenaan staat
-dan van wanneer die gegevens zijn; ze worden vanzelf bijgewerkt. Zoeken en wijzigen kan alleen met verbinding.
+dan van wanneer die gegevens zijn; ze worden vanzelf bijgewerkt. Plekken die je nog niet eerder opende zie je ook, want de
+app bewaart op de achtergrond een lijst van al je spullen. Zoeken kan alleen met verbinding.
+
+## Wijzigen zonder verbinding
+
+Je kunt gewoon doorwerken: aantal aanpassen, bewerken, verplaatsen, tags en staat zetten, iets nieuws toevoegen, foto's
+maken en verwijderen. Bovenaan staat hoeveel wijzigingen nog wachten. Ze worden verstuurd zodra de app open is en er weer
+verbinding is. Tot die tijd staan ze alleen op dat toestel.
+
+- Tik op **Bekijken** in de balk bovenaan om te zien wat er wacht, iets weg te gooien of het meteen te versturen.
+- Heeft iemand anders hetzelfde veld van een item intussen gewijzigd, dan vraagt de app daar welke versie je houdt. De rest
+  van je wijzigingen gaat gewoon door.
+- Alleen met verbinding: zoeken, meerdere items tegelijk aanpassen, *Deel verplaatsen*, NFC koppelen, foto's verwijderen of
+  als hoofdfoto kiezen, plaatjes van internet, AI, en een doos met inhoud verwijderen.
+- Log je uit terwijl er nog iets wacht, dan blijft het op het toestel staan tot je daar weer inlogt.
 
 ## In het kort
 
