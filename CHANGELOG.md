@@ -2,6 +2,15 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.22.0 — adviesprijs bij Lego (2027-01-01)
+
+- **Prijs bij opzoeken.** *Lego-set opzoeken* vult nu ook de Nederlandse adviesprijs in. Een prijs die je zelf invulde
+  blijft staan. Is de prijs niet bekend of de bron niet bereikbaar, dan werkt opzoeken gewoon zonder prijs.
+- **Meer → Lego-prijzen aanvullen** zet in één keer de adviesprijs bij alle Lego-items die nog geen prijs hebben, en toont
+  daarna van welke sets geen prijs bekend is. Lege dozen en items zonder duidelijk setnummer worden overgeslagen.
+- Bron is Brickfact (gratis, zonder account), want Brickwatch laat automatisch ophalen niet toe. De link naar Brickwatch
+  blijft. Geen databasewijziging.
+
 ## 1.21.1 — "van" in een vraag (2027-01-01)
 
 - *Waar staat de Jazz Club van Lego?* vindt het item nu meteen, in plaats van "dit lijkt erop". Handleiding bijgewerkt:
