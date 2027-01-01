@@ -3,7 +3,7 @@
 const { plain } = require('./db');
 
 // Woorden uit de vraag die niets over het item zeggen.
-const STOP = new Set(('waar waarin waarop ergens lig ligt liggen lag is zijn was staat staan stond zit zitten zat vind vinden vinden heb hebben heeft hebt ' +
+const STOP = new Set(('waar waarin waarop ergens lig ligt liggen lag is zijn was staat staan stond zit zitten zat vind vinden vinden heb hebben heeft hebt van ' +
   'gelegd gelaten opgeborgen opgeruimd gezet gestopt bewaar bewaart bewaren kan kun kunnen moet ik je jij we wij jullie ' +
   'de het een die dat deze dit mijn jouw onze ons m n ook alweer al weer eigenlijk nou nu toch precies hier thuis mij me alle').split(' '));
 

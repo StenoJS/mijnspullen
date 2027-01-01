@@ -34,6 +34,7 @@ test('de vraag wordt teruggebracht tot waar het om gaat', () => {
 test('antwoorden', () => {
   assert.equal(ask('Waar liggen de AA-batterijen?'), 'AA-batterijen (12 stuks) liggen in Keukenla.');
   assert.equal(ask('triple a batterij'), 'AAA batterijen (4 stuks) liggen in Doos 104, Bergruimte, Zolder.');
+  assert.equal(ask('waar staat de set 1003 van lego'), 'Set 1003 ligt in Doos 104, Bergruimte, Zolder.');
   assert.equal(ask('scharen'), 'Schaar ligt in Keukenla.');
   assert.equal(ask('kerstballen'), 'Kerst ballen ligt in Doos 104, Bergruimte, Zolder.');
   assert.equal(ask('waar staat doos 104'), 'Doos 104 staat in Bergruimte, Zolder.');

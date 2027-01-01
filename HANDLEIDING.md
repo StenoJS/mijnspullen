@@ -127,8 +127,8 @@ Vraag in Home Assistant aan Assist, getypt of met je stem:
 
 Je hoort de plek, met het aantal. Ligt het op meerdere plekken, is het op (aantal 0) of uitgeleend, dan zegt hij dat erbij.
 Bij heel veel treffers (*waar ligt de lego?*) hoor je waar het meeste ligt; vraag dan iets preciezer. De app zoekt in naam,
-tags en omschrijving. Andere vragen (*Waar is…*, *Waar staat…*) gaan eerst langs de AI-assistent, omdat die ook over personen
-of de auto kunnen gaan; die zoekt zo nodig zelf in Mijn Spullen.
+tags en omschrijving. *Waar is…* en *Waar staat…* werken ook; staat er niets passends in Mijn Spullen, of vraag je naar een
+gezinslid, dan gaat die vraag naar de AI-assistent (bijvoorbeeld *Waar is de cola in de aanbieding?*).
 
 ## Scannen, NFC en labels
 
