@@ -20,7 +20,7 @@ dubbelen opruimen, imports (CSV, dozenlijst, Find my stuff-back-up) en dagelijks
 Instellingen (omgevingsvariabelen in de stack): `APP_URL`, `HA_WEBHOOK_URL`, `NOTIFY_DAYS` (7), `NOTIFY_HOUR` (8),
 `BACKUP_HOUR` (3), `BACKUP_KEEP` (14).
 
-**Bewust niet (voor nu):** offline bewerken (eerder geopende schermen bekijken kan wel), meerdere gescheiden inventarissen. Iedereen met een account ziet en bewerkt
+**Bewust niet (voor nu):** meerdere gescheiden inventarissen. Iedereen met een account ziet en bewerkt
 dezelfde spullen; beheerders regelen gebruikers, back-ups, imports, koppelingen en definitief weggooien.
 
 ## Draaien in Portainer (patroon: `*.steno.nl`, netwerk `hassio`, NPM)

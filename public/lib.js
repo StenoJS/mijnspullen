@@ -117,7 +117,10 @@ export async function api(method, url, body, extraHeaders, signal) {
   dataChanged();
   try { return await request(method, url, body, extraHeaders, signal); } finally { dataChanged(); }
 }
-async function request(method, url, body, extraHeaders, signal) {
+// Lukte het laatste verzoek niet, dan gaan we er even van uit dat er geen bereik is: niet bij elke tik opnieuw wachten.
+let failedAt = 0;
+export const looksOffline = () => (typeof navigator !== 'undefined' && navigator.onLine === false) || Date.now() - failedAt < 20000;
+export async function request(method, url, body, extraHeaders, signal) {
   const isRaw = body instanceof Blob;
   let res;
   try {
@@ -128,10 +131,13 @@ async function request(method, url, body, extraHeaders, signal) {
       body: body ? (isRaw ? body : JSON.stringify(body)) : undefined,
     });
   } catch {
+    failedAt = Date.now();
     throw new ApiError(0, 'Geen verbinding met de server');
   }
+  const isJson = (res.headers.get('content-type') || '').includes('json');
+  failedAt = res.status >= 502 && res.status <= 504 && !isJson ? Date.now() : 0; // met JSON antwoordt de app zelf (bijv. Lego-database onbereikbaar)
   let data = null;
-  if ((res.headers.get('content-type') || '').includes('json')) data = await res.json().catch(() => null);
+  if (isJson) data = await res.json().catch(() => null);
   if (!res.ok) {
     if (res.status === 401 && !url.endsWith('/login') && !url.endsWith('/setup')) onUnauthorized();
     throw new ApiError(res.status, (data && data.error) || `Fout ${res.status}`, data);
@@ -144,6 +150,9 @@ async function request(method, url, body, extraHeaders, signal) {
 // dan tonen we die bewaarde versie. Het echte antwoord komt er daarna overheen. Bij goed bereik is alles gewoon live.
 const DATA_CACHE = 'mijn-spullen-data-v1';
 const SLOW_MS = 1000, GIVE_UP_MS = 60000, MAX_SAVED = 80;
+// Alles in één lijst: daaruit halen we zonder verbinding ook plekken en items die je nog niet eerder opende.
+const ALL_URL = '/api/things?limit=5000', ALL_MAX_AGE = 3600e3;
+const KEEP = [ALL_URL, '/api/tree', '/api/tags', '/api/me', '/api/setup-status', '/api/stats'];
 const saved = new Map(); // url -> { text, sent, got, live }: sent = verzoek verstuurd, got = antwoord binnen, live = sinds het openen opgehaald
 const stale = new Map(); // url -> bewaarde versie die nu getoond wordt en nog niet ververst is
 const inFlight = new Set();
@@ -165,7 +174,8 @@ function save(url, entry) {
     const c = await caches.open(DATA_CACHE);
     await c.put(url, new Response(entry.text, { headers: { 'x-sent': String(entry.sent), 'x-got': String(entry.got) } }));
     const keys = await c.keys();
-    for (const k of keys.slice(0, Math.max(0, keys.length - MAX_SAVED))) await c.delete(k);
+    const extra = keys.filter((k) => !KEEP.some((u) => k.url.endsWith(u)));
+    for (const k of extra.slice(0, Math.max(0, extra.length - MAX_SAVED))) await c.delete(k);
   });
 }
 async function readSaved(url) {
@@ -179,7 +189,21 @@ async function readSaved(url) {
     return saved.get(url);
   } catch { return null; }
 }
-const unreachable = (e) => e.status === 0 || (e.status >= 502 && e.status <= 504);
+let derive = () => null; // (url, alles) → gegevens voor dat scherm; zie overlay.js
+export const setDerive = (fn) => { derive = fn; };
+export async function peekSaved(url) { const hit = await readSaved(url) || await readDerived(url); return hit ? JSON.parse(hit.text) : null; }
+async function readDerived(url) {
+  const all = url.startsWith('/api/things') || url === '/api/tree' ? await readSaved(ALL_URL) : null;
+  const data = all && derive(url, JSON.parse(all.text).things);
+  return data ? { text: JSON.stringify(data), sent: all.sent, got: all.got } : null;
+}
+// Op de achtergrond, hooguit één keer per uur.
+export async function saveAll() {
+  const hit = await readSaved(ALL_URL);
+  if (looksOffline() || inFlight.has(ALL_URL) || (navigator.connection || {}).saveData || (hit && Date.now() - hit.got < ALL_MAX_AGE)) return;
+  await fetchAndSave(ALL_URL, AbortSignal.timeout(GIVE_UP_MS));
+}
+export const unreachable = (e) => e.status === 0 || (e.status >= 502 && e.status <= 504);
 const setStale = (url, hit) => { if (hit) stale.set(url, hit); else stale.delete(url); onStale(stale.size ? Math.min(...[...stale.values()].map((s) => s.got)) : null); };
 async function fetchAndSave(url, signal) {
   const mine = epoch, sent = Date.now();
@@ -210,17 +234,17 @@ export function retrySaved() {
   for (const [url, hit] of stale) if (!inFlight.has(url)) catchUp(url, hit, fetchAndSave(url, AbortSignal.timeout(GIVE_UP_MS)), epoch);
 }
 export async function apiSaved(url) {
-  const hit = await readSaved(url);
+  const hit = await readSaved(url) || await readDerived(url);
   if (!hit) return fetchAndSave(url);
   const current = hit.sent > changedAt;
   // Net binnengekomen over een trage verbinding: niet meteen nog eens ophalen.
   if (slow && hit.live && current && !stale.has(url) && Date.now() - hit.got < 10000) return JSON.parse(hit.text);
   const mine = epoch;
   const req = fetchAndSave(url, AbortSignal.timeout(GIVE_UP_MS));
-  // Na een wijziging klopt de bewaarde versie niet meer: dan wachten we op de server.
+  // Na een wijziging klopt de bewaarde versie niet meer: dan wachten we op de server, behalve als er toch geen bereik is.
   const late = Symbol('late');
   let timer;
-  const wait = current ? new Promise((r) => { timer = setTimeout(() => r(late), slow ? 0 : SLOW_MS); }) : new Promise(() => {});
+  const wait = current || looksOffline() ? new Promise((r) => { timer = setTimeout(() => r(late), slow ? 0 : SLOW_MS); }) : new Promise(() => {});
   try {
     const first = await Promise.race([req, wait]);
     if (first !== late) { setStale(url, null); return first; }
@@ -306,10 +330,5 @@ export async function importPhoto(thingId, body) {
   await makeThumb(image.id).catch(() => {}); // lukt het nu niet, dan later op de achtergrond
   return image;
 }
-export async function uploadPhoto(thingId, file) {
-  const main = await shrinkImage(file, 1600, 0.82);
-  const thumb = await shrinkImage(file, 320, 0.7);
-  const { image } = await api('POST', `/api/things/${thingId}/images`, main, { 'Content-Type': 'image/jpeg' });
-  await api('PUT', `/api/images/${image.id}/thumb`, thumb, { 'Content-Type': 'image/jpeg' });
-  return image;
-}
+// Verkleinde foto plus klein plaatje, klaar om te versturen (offline.js doet dat, nu of later).
+export async function preparePhoto(file) { return { main: await shrinkImage(file, 1600, 0.82), thumb: await shrinkImage(file, 320, 0.7) }; }
