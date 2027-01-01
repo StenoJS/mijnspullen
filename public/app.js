@@ -1,4 +1,4 @@
-import { CLIENT_ID, h, flat, icon, api, ApiError, setUnauthorizedHandler, money, num, daysUntil, fmtDate, expiryText, debounce, toast, openDialog, confirmDialog, uploadPhoto, importPhoto, makeThumb, shrinkImage, apiSaved, onSavedData, retrySaved, clearSaved, dataChanged, textOn, legoSetNumber, brickwatchUrl, plain } from './lib.js';
+import { CLIENT_ID, h, flat, icon, api, ApiError, setUnauthorizedHandler, money, num, daysUntil, fmtDate, expiryText, debounce, toast, openDialog, confirmDialog, uploadPhoto, importPhoto, makeThumb, shrinkImage, apiSaved, onSavedData, retrySaved, clearSaved, dataChanged, textOn, legoSetNumber, brickwatchUrl, plain, emptyInBrowse } from './lib.js';
 import { nfcSupported, readTag, linkTag } from './nfc.js';
 import { qrSvg } from './qr.js';
 
@@ -475,6 +475,7 @@ function swipeRow(t, row, out) {
     try {
       const r = await api('POST', `/api/things/${t.id}/adjust`, { delta: -old });
       t.quantity = r.thing.quantity; t.version = r.thing.version; if (out) out.textContent = num(t.quantity);
+      hadStock.delete(t.id); // bewust op 0: bij bladeren meteen uit de lijst
       toast(`"${t.name}" op 0 gezet`, false, { label: 'Ongedaan maken', fn: async () => {
         try { const x = await api('POST', `/api/things/${t.id}/adjust`, { delta: old }); t.quantity = x.thing.quantity; t.version = x.thing.version; if (out) out.textContent = num(t.quantity); refresh && refresh(); }
         catch (ex) { toast(ex.message, true); }
@@ -502,9 +503,11 @@ function swipeRow(t, row, out) {
 // ============ bladeren ============
 // Ster in de bovenbalk: alleen favorieten tonen (hier en in alles eronder). Blijft aan tot je hem weer uitzet.
 let favOnly = false;
-let showEmpty = false; // lege dozen en ruimtes bij bladeren toch tonen
+let showEmpty = false; // lege dozen, ruimtes en items met aantal 0 bij bladeren toch tonen
+let hadStock = new Set(); // items die sinds het openen van dit scherm voorraad hadden: blijven staan als je ze met − op 0 zet
 let homeQ = ''; // zoektekst op het startscherm (blijft staan bij live updates)
 async function viewBrowse(id, token) {
+  hadStock = new Set();
   const load = async () => {
     const [cur, list, stats] = await Promise.all([
       id ? apiSaved(`/api/things/${id}`) : null,
@@ -553,15 +556,19 @@ async function viewBrowse(id, token) {
       main.append(h('div', { class: 'empty' }, c ? 'Hier staat nog niets.' : 'Begin met een plek, bijvoorbeeld "Huis" of "Zolder".', h('br'),
         h('a', { class: 'btn primary', href: `#/new?container=1${id ? `&parent=${id}` : ''}` }, icon('plus'), 'Nieuwe container')));
     } else {
-      // Lege dozen en ruimtes (zonder items, ook niet dieper) staan bij bladeren niet in de lijst. Onderaan staat hoeveel
-      // er verborgen zijn, met een knop om ze toch te tonen. Zoeken en verplaatsen tonen ze altijd.
-      const empties = favOnly ? [] : list.things.filter((t) => t.is_container && t.has_items === false);
-      const shown = showEmpty ? list.things : list.things.filter((t) => !empties.includes(t));
+      // Lege dozen en ruimtes (zonder items, ook niet dieper) en items met aantal 0 staan bij bladeren niet in de lijst.
+      // Onderaan staat hoeveel er verborgen zijn, met een knop om ze toch te tonen. Zoeken, favorieten en verplaatsen
+      // tonen ze altijd.
+      for (const t of list.things) if (!t.is_container && t.quantity > 0) hadStock.add(t.id);
+      const { places, items } = favOnly ? { places: [], items: [] } : emptyInBrowse(list.things, hadStock);
+      const empties = new Set([...places, ...items]);
+      const shown = showEmpty ? list.things : list.things.filter((t) => !empties.has(t));
       if (shown.length) main.append(h('div', { class: 'list' }, shown.map((t) => thingRow(t, { showPath: favOnly }))));
-      if (empties.length) {
-        const n = empties.length;
-        main.append(h('div', { class: 'filter-note empties' }, icon('folder'),
-          h('span', {}, showEmpty ? `${n} lege ${n === 1 ? 'plek' : 'plekken'} getoond` : `${n} lege ${n === 1 ? 'plek' : 'plekken'} verborgen`),
+      if (empties.size) {
+        const what = [places.length && `${num(places.length)} lege ${places.length === 1 ? 'plek' : 'plekken'}`,
+          items.length && `${num(items.length)} ${items.length === 1 ? 'item' : 'items'} op 0`].filter(Boolean).join(' en ');
+        main.append(h('div', { class: 'filter-note empties' }, icon(places.length ? 'folder' : 'box'),
+          h('span', {}, `${what} ${showEmpty ? 'getoond' : 'verborgen'}`),
           h('button', { class: 'btn sm ghost', onclick: () => { showEmpty = !showEmpty; load(); } }, showEmpty ? 'Verbergen' : 'Tonen')));
       }
     }
