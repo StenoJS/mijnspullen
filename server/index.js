@@ -637,21 +637,28 @@ route('GET', '/api/boxes/numbers', USER, () => boxes.boxNumbers(db.prepare(`SELE
   FROM things c LEFT JOIN things p ON p.id = c.parent_id WHERE c.is_container = 1`).all()));
 route('GET', '/api/things/:id', USER, ({ params }) => ({ thing: getThing(Number(params.id)) }));
 route('POST', '/api/things', USER, async ({ req, user }) => {
-  const id = createThing(user, await readJson(req));
-  changed(user, 'thing', id, req);
-  jobs.checkLowStock(id);
+  const b = await readJson(req);
+  const { id, replayed } = once(user, opIdOf(req), () => ({ id: createThing(user, b) }));
+  if (!replayed) thingChanged(user, id, req);
   return { thing: getThing(id) };
 });
 route('PATCH', '/api/things/:id', USER, async ({ req, params, user }) => {
   const id = Number(params.id);
-  updateThing(user, id, await readJson(req));
-  changed(user, 'thing', id, req);
-  jobs.checkLowStock(id);
+  const b = await readJson(req);
+  const { replayed } = once(user, opIdOf(req), () => { updateThing(user, id, b); return { id }; });
+  if (!replayed) thingChanged(user, id, req);
   return { thing: getThing(id) };
 });
 route('POST', '/api/things/:id/adjust', USER, async ({ req, params, user }) => {
   const id = Number(params.id);
-  const delta = numOrNull((await readJson(req)).delta);
+  const { delta } = await readJson(req);
+  const { replayed } = once(user, opIdOf(req), () => { adjustThing(user, id, delta); return { id }; });
+  if (!replayed) thingChanged(user, id, req);
+  return { thing: getThing(id) };
+});
+function thingChanged(user, id, req) { changed(user, 'thing', id, req); jobs.checkLowStock(id); }
+function adjustThing(user, id, by) {
+  const delta = numOrNull(by);
   if (!delta) throw bad('delta ontbreekt');
   const cur = db.prepare('SELECT name, quantity FROM things WHERE id = ?').get(id);
   if (!cur) throw new HttpError(404, 'Niet gevonden');
@@ -660,10 +667,99 @@ route('POST', '/api/things/:id/adjust', USER, async ({ req, params, user }) => {
     db.prepare('UPDATE things SET quantity = ?, version = version + 1, updated_by = ?, updated_at = ? WHERE id = ?').run(nq, user.id, now(), id);
     logActivity(user, id, 'quantity', `${user.display_name} zette "${cur.name}" van ${num(cur.quantity)} naar ${num(nq)}`);
   });
-  changed(user, 'thing', id, req);
-  jobs.checkLowStock(id);
-  return { thing: getThing(id) };
+}
+
+// ---------- wijzigingen die zonder verbinding gemaakt zijn ----------
+// Elke wijziging van de app heeft een eigen kenmerk (op_id). Hetzelfde kenmerk een tweede keer: niets doen en hetzelfde
+// resultaat teruggeven. Kenmerk en wijziging gaan in één transactie.
+const OP_ID = /^[\w-]{8,64}$/;
+function opIdOf(req) {
+  const v = req.headers['x-op-id'];
+  if (v === undefined) return null;
+  if (!OP_ID.test(v)) throw bad('Ongeldig kenmerk');
+  return v;
+}
+function once(user, opId, fn) {
+  if (!opId) return fn();
+  const known = db.prepare('SELECT user_id, result FROM sync_ops WHERE op_id = ?').get(opId);
+  if (known) {
+    if (known.user_id !== user.id) throw bad('Ongeldig kenmerk');
+    return { ...JSON.parse(known.result), replayed: true };
+  }
+  return tx(db, () => {
+    const result = fn();
+    db.prepare('INSERT INTO sync_ops(op_id, user_id, result, at) VALUES(?,?,?,?)').run(opId, user.id, JSON.stringify(result), now());
+    return result;
+  });
+}
+setInterval(() => db.prepare('DELETE FROM sync_ops WHERE at < ?').run(new Date(Date.now() - 180 * 86400e3).toISOString()), 6 * 3600e3).unref();
+
+// Eén wijziging uit de wachtrij van een telefoon. Is het item intussen door iemand anders aangepast, dan gaat alles door
+// wat elkaar niet raakt. Alleen velden die allebei veranderden komen terug als `conflicts`: de gebruiker kiest dan zelf.
+route('POST', '/api/sync', USER, async ({ req, user }) => {
+  const b = await readJson(req);
+  // Op dit toestel is intussen iemand anders ingelogd: niet op diens naam verwerken.
+  if (Number(b.user_id) !== user.id) throw new HttpError(403, 'Deze wijziging hoort bij een andere gebruiker');
+  if (!OP_ID.test(String(b.op_id || ''))) throw bad('Ongeldig kenmerk');
+  const r = once(user, b.op_id, () => syncOp(user, b));
+  if (!r.replayed && !r.gone && !r.conflict) { if (b.kind === 'delete') changed(user, 'thing', null, req); else thingChanged(user, r.id, req); }
+  return { ...r, thing: r.id && thingVersion(r.id) != null ? getThing(r.id) : null };
 });
+const placeExists = (id) => id == null || !!db.prepare('SELECT 1 FROM things WHERE id = ?').get(id);
+function syncOp(user, b) {
+  if (b.kind === 'create') {
+    const v = { ...(b.body || {}) };
+    const parent = v.parent_id == null || v.parent_id === '' ? null : Number(v.parent_id);
+    const lost = !placeExists(parent);
+    if (lost) v.parent_id = null; // de plek is intussen weg: het item niet kwijtraken, maar op het hoofdniveau zetten
+    return { id: createThing(user, v), ...(lost ? { place_gone: true } : {}) };
+  }
+  const id = Number(b.id);
+  const cur = db.prepare('SELECT * FROM things WHERE id = ?').get(id);
+  if (!cur) return { id, gone: true };
+  if (b.kind === 'adjust') { adjustThing(user, id, b.delta); return { id }; }
+  if (b.kind === 'delete') {
+    // Ziet het item er niet meer uit zoals toen je het weggooide (of zit er iets in de doos), dan eerst vragen.
+    const filled = cur.is_container && db.prepare('SELECT 1 FROM things WHERE parent_id = ?').get(id);
+    if (!b.force && (filled || (b.version != null && Number(b.version) !== cur.version))) return { id, conflict: 'delete' };
+    return { id, trash_id: deleteThing(user, id) };
+  }
+  if (b.kind === 'edit') return { id, conflicts: mergeEdit(user, cur, b.base || {}, b.set || {}) };
+  throw bad('Onbekende wijziging');
+}
+function mergeEdit(user, cur, base, set) {
+  const { parent_id: toRaw, ...rest } = set;
+  const { parent_id: fromRaw, ...restBase } = base;
+  const mine = validateThingInput(rest, true), was = validateThingInput(restBase, true);
+  const apply = {}, conflicts = [];
+  for (const f of Object.keys(mine)) {
+    if (f === 'tag_ids') {
+      // Tags samenvoegen: jouw erbij en eraf bovenop wat er nu op zit.
+      const now_ = db.prepare('SELECT tag_id FROM thing_tags WHERE thing_id = ?').all(cur.id).map((r) => r.tag_id);
+      const before = was.tag_ids || [];
+      const next = [...new Set([...now_.filter((t) => !before.includes(t) || mine.tag_ids.includes(t)), ...mine.tag_ids.filter((t) => !before.includes(t))])];
+      if (next.length !== now_.length || next.some((t) => !now_.includes(t))) apply.tag_ids = next;
+      continue;
+    }
+    if (mine[f] === cur[f]) continue;
+    if (f in was && was[f] !== cur[f]) conflicts.push({ field: f, mine: mine[f], theirs: cur[f] });
+    else apply[f] = mine[f];
+  }
+  // De teruggeefdatum hoort bij degene aan wie het is uitgeleend.
+  if ('lent_due' in apply && conflicts.some((c) => c.field === 'lent_to')) { conflicts.push({ field: 'lent_due', mine: apply.lent_due, theirs: cur.lent_due }); delete apply.lent_due; }
+  if (toRaw !== undefined) {
+    const to = toRaw == null || toRaw === '' ? null : Number(toRaw), from = fromRaw == null || fromRaw === '' ? null : Number(fromRaw);
+    const names = allNames();
+    const where = (id) => (id == null ? 'Hoofdniveau' : pathOf(names, id).map((p) => p.name).join(' › '));
+    if (to !== cur.parent_id) {
+      if (!placeExists(to) || (to != null && descendantIds(cur.id).includes(to))) conflicts.push({ field: 'parent_id', mine: null, theirs: cur.parent_id, theirs_text: where(cur.parent_id), place_gone: true });
+      else if (fromRaw !== undefined && from !== cur.parent_id) conflicts.push({ field: 'parent_id', mine: to, theirs: cur.parent_id, mine_text: where(to), theirs_text: where(cur.parent_id) });
+      else apply.parent_id = to;
+    }
+  }
+  if (Object.keys(apply).length) updateThing(user, cur.id, apply);
+  return conflicts;
+}
 // Splitsen: een deel van een item naar een andere plek. Het origineel gaat omlaag; op de nieuwe plek komt
 // een kopie (naam, foto's, tags) met dat aantal, of het aantal komt bij een gelijknamig item dat daar al ligt.
 route('POST', '/api/things/:id/split', USER, async ({ req, params, user }) => {
@@ -721,9 +817,9 @@ function splitThing(user, id, b) {
 }
 
 route('DELETE', '/api/things/:id', USER, ({ req, params, user }) => {
-  const trash_id = deleteThing(user, Number(params.id));
-  changed(user, 'thing', null, req);
-  return { ok: true, trash_id };
+  const r = once(user, opIdOf(req), () => ({ id: Number(params.id), trash_id: deleteThing(user, Number(params.id)) }));
+  if (!r.replayed) changed(user, 'thing', null, req);
+  return { ok: true, trash_id: r.trash_id };
 });
 
 // tags
@@ -766,6 +862,7 @@ route('DELETE', '/api/tags/:id', USER, ({ req, params, user }) => {
 // afbeeldingen
 route('POST', '/api/things/:id/images', USER, async ({ req, params, user }) => {
   const thingId = Number(params.id);
+  const opId = opIdOf(req);
   if (!db.prepare('SELECT 1 FROM things WHERE id = ?').get(thingId)) throw new HttpError(404, 'Niet gevonden');
   const mime = String(req.headers['content-type'] || '').split(';')[0].trim();
   const ext = IMAGE_TYPES[mime];
@@ -774,7 +871,8 @@ route('POST', '/api/things/:id/images', USER, async ({ req, params, user }) => {
   const buf = await readBody(req, MAX_IMAGE);
   if (!buf.length) throw bad('Leeg bestand');
   requireImage(buf, mime);
-  return { image: storeImage(user, thingId, buf, mime, req) };
+  // Al verwerkt: dezelfde foto niet nog eens toevoegen.
+  return { image: once(user, opId, () => storeImage(user, thingId, buf, mime, req)) };
 });
 function thingVersion(id) { const r = db.prepare('SELECT version FROM things WHERE id = ?').get(id); return r ? r.version : null; }
 function storeImage(user, thingId, buf, mime, req) {

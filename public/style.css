@@ -53,6 +53,9 @@ html, body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.
 [hidden] { display: none !important; }
 body { min-height: 100dvh; overflow-wrap: anywhere; }  /* lange geplakte teksten breken de layout niet */
 #net { background: var(--warn-soft); color: var(--warn); padding: calc(6px + env(safe-area-inset-top)) 12px 6px; text-align: center; font-size: .85rem; }
+.toast-btn { flex: none; white-space: nowrap; }
+.ask .btn { white-space: normal; text-align: left; overflow-wrap: anywhere; }
+#net a { color: inherit; font-weight: 600; white-space: nowrap; }
 .boot { padding: 40px 16px; color: var(--muted); text-align: center; }
 button, input, select, textarea { font: inherit; color: inherit; }
 a { color: var(--accent); }

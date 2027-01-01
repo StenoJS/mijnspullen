@@ -5,7 +5,21 @@ wijzigingen van anderen verschijnen meteen. Open de app op https://spullen.steno
 *Toevoegen aan startscherm* (Chrome op Android: menu ⋮ → *App installeren*), dan werkt hij als een gewone app.
 
 Bij slecht bereik opent de app met wat je telefoon bewaard heeft van plekken en items die je eerder opende. Bovenaan staat
-dan van wanneer die gegevens zijn; ze worden vanzelf bijgewerkt. Zoeken en wijzigen kan alleen met verbinding.
+dan van wanneer die gegevens zijn; ze worden vanzelf bijgewerkt. Plekken die je nog niet eerder opende zie je ook, want de
+app bewaart op de achtergrond een lijst van al je spullen. Zoeken kan alleen met verbinding.
+
+## Wijzigen zonder verbinding
+
+Je kunt gewoon doorwerken: aantal aanpassen, bewerken, verplaatsen, tags en staat zetten, iets nieuws toevoegen, foto's
+maken en verwijderen. Bovenaan staat hoeveel wijzigingen nog wachten. Ze worden verstuurd zodra de app open is en er weer
+verbinding is. Tot die tijd staan ze alleen op dat toestel.
+
+- Tik op **Bekijken** in de balk bovenaan om te zien wat er wacht, iets weg te gooien of het meteen te versturen.
+- Heeft iemand anders hetzelfde veld van een item intussen gewijzigd, dan vraagt de app daar welke versie je houdt. De rest
+  van je wijzigingen gaat gewoon door.
+- Alleen met verbinding: zoeken, meerdere items tegelijk aanpassen, *Deel verplaatsen*, NFC koppelen, foto's verwijderen of
+  als hoofdfoto kiezen, plaatjes van internet, AI, en een doos met inhoud verwijderen.
+- Log je uit terwijl er nog iets wacht, dan blijft het op het toestel staan tot je daar weer inlogt.
 
 ## In het kort
 
@@ -182,9 +196,11 @@ Onder **Meer**: profielfoto, wachtwoord wijzigen, uitloggen en API-tokens (voor 
   resterende gewicht in de omschrijving. Staat een spoel in Spoolman op een locatie die ook als container bestaat
   (zelfde naam of doosnummer), dan komt hij daar; anders onder *Filament* in een doos met de naam van de locatie. Met
   *Plekken koppelen* (`Spoolman-locatie = container`) stuur je dat zelf. Iedereen kan op *Nu syncen* tikken; zet
-  *Elk uur automatisch syncen* aan om het bij te houden. Een lege spoel krijgt aantal 0; een spoel die je in Spoolman
+  *Elk uur automatisch syncen* aan om het bij te houden. Het aantal volgt altijd
+  Spoolman: 1 zolang er filament op zit, 0 als de spoel leeg is. Zet je het hier zelf anders, dan zet de volgende sync
+  het terug; een lege spoel werk je dus bij in Spoolman. Een spoel die je in Spoolman
   archiveert gaat bij de volgende sync naar de prullenbak (30 dagen terug te halen) en komt terug als je hem in
-  Spoolman weer actief maakt. Wat je zelf aanpast (naam, plek) blijft staan tot het in Spoolman verandert. Elk filament-item
+  Spoolman weer actief maakt. Een naam of plek die je zelf aanpast, blijft staan tot die in Spoolman verandert. Elk filament-item
   zonder eigen foto krijgt een plaatje van een spoel in de kleur(en) uit Spoolman, zo vol als er nog op zit (per kwart).
   Dat plaatje wordt bij een nieuwe kleur of vulling vervangen; een eigen foto blijft altijd staan, en een plaatje dat
   je zelf weghaalt komt niet terug.

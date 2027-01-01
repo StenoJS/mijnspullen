@@ -17,6 +17,10 @@ function openDb(dataDir) {
   db.exec('PRAGMA busy_timeout = 5000;');
   db.function('plain', { deterministic: true }, plain); // voor zoeken zonder accenten
   migrate(db, dataDir);
+  // Verwerkte wijzigingen van telefoons (1.21.0). Kwam het antwoord door slecht bereik niet aan, dan stuurt de app dezelfde
+  // wijziging nog eens; aan dit kenmerk zien we dat hij al verwerkt is. Losse hulptabel, dus zonder nieuw schemanummer.
+  db.exec(`CREATE TABLE IF NOT EXISTS sync_ops (
+    op_id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, result TEXT NOT NULL, at TEXT NOT NULL)`);
   return db;
 }
 
@@ -232,8 +236,12 @@ function seedSequence(db, table, floor) {
   else db.prepare('INSERT INTO sqlite_sequence(name, seq) VALUES(?, ?)').run(table, max);
 }
 
+// Binnen een lopende transactie doet een volgende tx gewoon mee: alles of niets.
+const busy = new WeakSet();
 function tx(db, fn) {
+  if (busy.has(db)) return fn();
   db.exec('BEGIN IMMEDIATE');
+  busy.add(db);
   try {
     const r = fn();
     db.exec('COMMIT');
@@ -241,7 +249,7 @@ function tx(db, fn) {
   } catch (e) {
     try { db.exec('ROLLBACK'); } catch (_) { /* ignore */ }
     throw e;
-  }
+  } finally { busy.delete(db); }
 }
 
 module.exports = { openDb, tx, plain, SCHEMA_VERSION };
