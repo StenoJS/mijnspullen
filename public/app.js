@@ -1981,7 +1981,7 @@ function spoolmanDialog(info) {
       try { close(await api('PUT', '/api/integrations/spoolman', body)); } catch (ex) { err.textContent = ex.message; }
     };
     return h('div', { class: 'dlg' }, h('h2', {}, 'Spoolman (filament)'),
-      h('p', { class: 'meta', style: 'margin:0' }, 'Elke spoel in Spoolman wordt een item met de tag Filament (en het materiaal als subtag). Opnieuw syncen werkt de items bij: resterend gewicht, en aantal 0 als een spoel leeg is. Archiveer je een spoel in Spoolman, dan gaat het item naar de prullenbak.'),
+      h('p', { class: 'meta', style: 'margin:0' }, 'Elke spoel in Spoolman wordt een item met de tag Filament (en het materiaal als subtag). Opnieuw syncen werkt de items bij: resterend gewicht, en het aantal: 1 zolang er filament op zit, 0 als de spoel leeg is. Pas je het aantal hier zelf aan, dan zet de sync het terug. Archiveer je een spoel in Spoolman, dan gaat het item naar de prullenbak.'),
       h('div', { class: 'field' }, h('label', {}, 'Adres van Spoolman'), urlI, h('small', { class: 'meta' }, 'Zoals de server het bereikt, bijv. http://spoolman:8000 (zelfde Docker-netwerk).')),
       h('div', { class: 'field' }, h('label', {}, 'Plek voor nieuw filament'), parentB, h('small', { class: 'meta' }, 'Spoelen zonder bekende plek komen hier, in een doos met de naam van de Spoolman-locatie. Heet een container precies zo als de locatie (of hetzelfde doosnummer, zoals Doos 119), dan gaat de spoel daarheen.')),
       h('div', { class: 'field' }, h('label', {}, 'Plekken koppelen (optioneel)'), mapI, h('small', { class: 'meta' }, 'Eén per regel: Spoolman-locatie = naam (of nummer) van de container in Mijn Spullen.')),

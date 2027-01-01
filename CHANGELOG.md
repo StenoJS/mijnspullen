@@ -2,6 +2,14 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.20.0 — spoelen volgen Spoolman (2027-01-01)
+
+- **Aantal klopt vanzelf.** Het aantal van een filamentspoel volgt bij elke sync Spoolman: 1 zolang er filament op zit, 0
+  als de spoel leeg is. Eerder bleef een aantal dat in Mijn Spullen was aangepast staan, waardoor een bijna volle spoel
+  op 0 kon blijven (en sinds 1.18.0 verborgen was bij bladeren). De eerste sync na de update zet dat recht.
+- Kent Spoolman het gewicht van een spoel niet, dan blijft je eigen aantal staan. Naam en plek die je zelf aanpast blijven
+  zoals voorheen. Er gaat nog steeds niets terug naar Spoolman. Geen databasewijziging.
+
 ## 1.18.0 — lege items verborgen bij bladeren (2027-01-01)
 
 - **Items met aantal 0 verborgen.** Bij bladeren staan ze niet meer in de lijst, net als lege dozen en ruimtes. Onderaan
