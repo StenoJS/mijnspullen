@@ -2,6 +2,11 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.21.1 — "van" in een vraag (2027-01-01)
+
+- *Waar staat de Jazz Club van Lego?* vindt het item nu meteen, in plaats van "dit lijkt erop". Handleiding bijgewerkt:
+  ook *Waar is…* en *Waar staat…* zoeken eerst in Mijn Spullen. Geen databasewijziging.
+
 ## 1.21.0 — wijzigen zonder verbinding (2027-01-01)
 
 - **Wijzigen kan nu ook zonder bereik.** Aantal aanpassen, items bewerken en verplaatsen, tags en staat zetten, nieuwe
