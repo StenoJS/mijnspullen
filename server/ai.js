@@ -162,5 +162,6 @@ async function check() {
 module.exports = {
   recognize, recognizeContents, parseItems, check, configured,
   init: (fn) => { getSetting = fn; },
+  conn: () => ({ url: HA_URL, token: token() }),
   info: () => ({ configured: configured(), ha_url: HA_URL || null, entity: entity(), token_set: !!token(), token_from_env: !getSetting('ha_token') && !!process.env.HA_TOKEN }),
 };

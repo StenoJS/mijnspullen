@@ -2052,6 +2052,8 @@ async function viewMore(token) {
           h('div', { class: 'sub' }, aiInfo.configured ? `Aan, via ${aiInfo.entity} in Home Assistant` : 'Uit: voeg een Home Assistant-token toe')),
           aiInfo.configured && h('button', { class: 'btn sm', onclick: async () => { try { const r = await api('POST', '/api/integrations/ai/test'); toast(`Verbonden met ${r.name}`); } catch (ex) { toast(ex.message, true); } } }, 'Test'),
           h('button', { class: 'btn sm', onclick: () => aiDialog(aiInfo).then((ok) => { if (ok) { S.ai = ok.configured; draw(); } }) }, aiInfo.configured ? 'Wijzig' : 'Instellen')),
+        isAdmin && aiInfo.configured && h('div', { class: 'userrow' }, h('div', { class: 'thumb' }, icon('search')), h('div', { class: 'main' }, h('b', {}, 'Vragen via Home Assistant'),
+          h('div', { class: 'sub' }, aiInfo.assist === 'verbonden' ? 'Verbonden: vraag "Waar liggen de batterijen?" aan Assist' : aiInfo.assist === 'geen verbinding' ? 'Geen verbinding, de app probeert het opnieuw' : `Niet verbonden: ${aiInfo.assist}`))),
         (isAdmin || spool.configured) && h('div', { class: 'userrow' }, h('div', { class: 'thumb' }, icon('box')), h('div', { class: 'main' }, h('b', {}, 'Spoolman (filament)'),
           h('div', { class: 'sub' }, spool.configured
             ? `${spool.linked} spoelen gekoppeld${spool.auto ? ', elk uur gesynct' : ''}${spool.last ? ` · laatst ${fmtDate(spool.last.at)}` : ''}`
