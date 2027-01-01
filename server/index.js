@@ -14,6 +14,7 @@ const { writeTar } = require('./tar');
 const { createJobs } = require('./jobs');
 const ai = require('./ai');
 const { createLego } = require('./lego');
+const { createLegoPrice, priceSetNumber } = require('./legoprice');
 const boxes = require('./boxes');
 const fms = require('./fms');
 const { createSpoolman } = require('./spoolman');
@@ -38,6 +39,7 @@ function requireImage(buf, mime) {
 
 const db = openDb(DATA_DIR);
 const lego = createLego(DATA_DIR);
+const legoPrice = createLegoPrice();
 // Lego-database alvast op de achtergrond laden (en in de log laten zien of dat lukt).
 if (require.main === module) setTimeout(() => lego.load().then(() => console.log(`Lego-database geladen (${lego.size()} sets)`)).catch((e) => console.warn(e.message)), 15000).unref();
 ai.init((key) => { const r = db.prepare('SELECT value FROM meta WHERE key = ?').get(key); return r ? r.value : null; });
@@ -892,7 +894,37 @@ const legoLookup = async (code) => { try { return await lego.lookup(code); } cat
 route('GET', '/api/lego/:code', USER, async ({ params }) => {
   const set = await legoLookup(params.code);
   if (!set) throw new HttpError(404, `Geen Lego-set ${params.code} gevonden`);
-  return { set };
+  return { set: { ...set, price: await legoRrp(set) } };
+});
+// Adviesprijs bij een opgezochte set. Lukt dat niet (of duurt het te lang), dan gaat het opzoeken gewoon door zonder prijs.
+async function legoRrp(set) {
+  const n = priceSetNumber(set.number);
+  if (!n) return null;
+  try { return await legoPrice.lookup(n, 6000); } catch (e) { console.warn(`Lego-adviesprijs ${n}: ${e.message}`); return null; }
+}
+// Lego-items zonder prijs, met een eenduidig setnummer in de naam. Lege dozen niet: die zijn de adviesprijs niet waard.
+function legoWithoutPrice() {
+  const root = db.prepare("SELECT id FROM tags WHERE lower(trim(name)) = 'lego'").all().flatMap((t) => tagDescendants(t.id));
+  if (!root.length) return [];
+  return db.prepare(`SELECT id, name FROM things WHERE is_container = 0 AND price IS NULL AND COALESCE(condition, '') <> 'empty'
+    AND id IN (SELECT thing_id FROM thing_tags WHERE tag_id IN (${root.map(() => '?').join(',')})) ORDER BY name COLLATE NOCASE`).all(...root)
+    .map((t) => ({ id: t.id, name: t.name, number: priceSetNumber(t.name) }));
+}
+route('GET', '/api/lego-prices', USER, () => {
+  const all = legoWithoutPrice();
+  return { count: all.filter((t) => t.number).length, unclear: all.filter((t) => !t.number).map(({ id, name }) => ({ id, name })), job: legoPrice.status() };
+});
+route('POST', '/api/lego-prices', USER, ({ user }) => {
+  // Alleen vullen wat op dat moment nog leeg is: een prijs die iemand zelf invult blijft altijd staan.
+  const upd = db.prepare('UPDATE things SET price = ?, version = version + 1, updated_by = ?, updated_at = ? WHERE id = ? AND price IS NULL');
+  return { job: legoPrice.start(legoWithoutPrice().filter((t) => t.number), {
+    apply: (it, price) => upd.run(price, user.id, now(), it.id).changes > 0,
+    done: (j) => {
+      if (!j.filled) return;
+      logActivity(user, null, 'lego', `${user.display_name} vulde bij ${j.filled} Lego-items de adviesprijs in (Brickfact)`);
+      changed(user, 'thing', null);
+    },
+  }) };
 });
 // Bestaande spullen met alleen een setnummer als naam (bijv. "31077" of "Lego 60050").
 route('GET', '/api/lego-candidates', USER, async () => {
@@ -924,6 +956,8 @@ route('POST', '/api/lego-apply', USER, async ({ req, user }) => {
       .run(`${set.number} ${set.name}`.slice(0, 200), set.description, user.id, now(), id);
     db.prepare('INSERT OR IGNORE INTO thing_tags(thing_id, tag_id) VALUES(?, ?)').run(id, tag);
     updated++;
+    const rrp = t.price == null && !t.is_container && t.condition !== 'empty' ? await legoRrp(set) : null;
+    if (rrp != null) db.prepare('UPDATE things SET price = ? WHERE id = ? AND price IS NULL').run(rrp, id);
     if (set.image_url && !db.prepare('SELECT 1 FROM images WHERE thing_id = ?').get(id)) {
       const img = await fetchImage(set.image_url, MAX_IMAGE);
       if (img) { storeImage(user, id, img.buf, img.mime, req); photos++; }

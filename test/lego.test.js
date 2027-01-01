@@ -23,6 +23,7 @@ let server, base;
 test.before(async () => {
   await new Promise((r) => rb.listen(0, r));
   process.env.LEGO_DATA_URL = `http://127.0.0.1:${rb.address().port}`;
+  process.env.LEGO_PRICE_URL = 'uit';
   ({ server } = require('../server/index.js'));
   await new Promise((r) => server.listen(0, r));
   base = `http://127.0.0.1:${server.address().port}`;

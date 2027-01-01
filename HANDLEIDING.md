@@ -101,6 +101,9 @@ Tik **+** op de plek waar het ligt. Je kunt kiezen uit:
   bij *Opslaan* vervangen (kruisje bij de nieuwe foto = oude foto houden). Bij elk item met de tag Lego (of een subtag) en een setnummer in de naam staat achter het
   naamveld een klein Lego-hoofdje: tik erop voor de prijzen van die set op brickwat.ch. Staan er meer nummers in de
   naam, dan telt het nummer vooraan; nummers als *NCC-1701* tellen niet mee.
+- **Lego-prijzen**: bij het opzoeken komt ook de Nederlandse adviesprijs mee (bron: Brickfact), als het prijsveld nog leeg
+  is. Voor Lego die er al in staat: *Meer → Lego-prijzen aanvullen*. Dat vult alleen lege prijzen, slaat lege dozen over en
+  laat na afloop zien van welke sets geen adviesprijs bekend is (vooral oudere sets).
 
 ## Tags
 

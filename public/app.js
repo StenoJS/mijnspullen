@@ -1027,6 +1027,7 @@ async function viewThing(id, q, token) {
     if (n) { brickHint.href = brickwatchUrl(n); brickHint.title = `Set ${n} op Brickwatch`; brickHint.setAttribute('aria-label', `Set ${n} op Brickwatch`); }
   };
   nameI.addEventListener('input', drawBrick);
+  let legoPriceSet = null; // prijs die net is opgezocht: die mag een volgende zoekopdracht vervangen, een eigen prijs niet
   const fillLego = async (num) => {
     try {
       const { set } = await api('GET', `/api/lego/${encodeURIComponent(num)}`);
@@ -1037,11 +1038,14 @@ async function viewThing(id, q, token) {
       if (!tag) { await api('POST', '/api/tags', { name: 'Lego', color: '#e53935' }); await loadTags(); tag = S.tags.find((x) => x.name.toLowerCase() === 'lego'); }
       if (tag && !f.tag_ids.includes(tag.id)) f.tag_ids = [...f.tag_ids, tag.id];
       drawTags();
+      if (!f.is_container && (f.price === '' || f.price == null || f.price === legoPriceSet)) {
+        f.price = set.price ?? ''; legoPriceSet = f.price; priceI.value = f.price;
+      }
       pendingImageUrl = pending.length ? null : set.image_url || null;
       replaceImageId = pendingImageUrl && images.length ? images[0].id : null;
       drawPhotos();
       dirty = true; drawLego();
-      toast(`${set.name} (${set.year}, ${set.pieces} onderdelen)`);
+      toast(`${set.name} (${set.year}, ${set.pieces} onderdelen${set.price != null ? `, adviesprijs ${money(set.price)}` : ''})`);
     } catch (ex) { toast(ex.message, true); }
   };
   const drawLoc = () => locBtn.replaceChildren(icon('move'), f.path.length ? f.path.map((p) => p.name).join(' › ') : 'Hoofdniveau');
@@ -1094,7 +1098,8 @@ async function viewThing(id, q, token) {
 
   const qtyF = h('div', { class: 'field' }, h('label', {}, 'Aantal'), inp('quantity', { type: 'number', min: '0', step: 'any', inputmode: 'decimal' }));
   const minF = h('div', { class: 'field' }, h('label', {}, 'Melden bij ≤'), inp('min_quantity', { type: 'number', min: '0', step: 'any', inputmode: 'decimal', placeholder: 'optioneel' }));
-  const priceF = h('div', { class: 'field' }, h('label', {}, 'Prijs per stuk (€)'), inp('price', { type: 'number', min: '0', step: '0.01', inputmode: 'decimal', placeholder: 'optioneel' }));
+  const priceI = inp('price', { type: 'number', min: '0', step: '0.01', inputmode: 'decimal', placeholder: 'optioneel' });
+  const priceF = h('div', { class: 'field' }, h('label', {}, 'Prijs per stuk (€)'), priceI);
   const itemOnly = [qtyF, minF, priceF];
   if (f.is_container) itemOnly.forEach((el) => { el.style.display = 'none'; });
 
@@ -1842,6 +1847,46 @@ async function viewLabels(id, q, token) {
 // ============ tag-kiezer ============
 // Doorzoekbare kiezer: hoofdtags op gebruik gesorteerd, subtags ingeklapt eronder, gekozen tags bovenaan.
 // multi: geeft een array met tag-id's terug (of undefined bij annuleren); anders één tag-object.
+// ============ Lego-prijzen aanvullen ============
+// Adviesprijs (Brickfact) bij alle Lego-items zonder prijs. De server werkt door, ook als dit venster dichtgaat.
+function legoPriceDialog() {
+  return openDialog((close) => {
+    const body = h('div', { class: 'dlg-scroll' }, h('p', { class: 'meta' }, 'Laden…'));
+    const actions = h('div', { class: 'dlg-actions' });
+    const closeBtn = () => h('button', { class: 'btn', onclick: () => close(false) }, 'Sluiten');
+    const items = (n) => `${n} ${n === 1 ? 'Lego-item' : 'Lego-items'}`;
+    const list = (title, rows) => rows.length > 0 && h('div', {}, h('p', { class: 'meta', style: 'margin:12px 0 4px' }, title),
+      rows.map((x) => h('a', { class: 'elsewhere-row', href: `#/t/${x.id}`, onclick: () => close(false) }, h('span', {}, x.name))));
+    const draw = (r, started) => {
+      const j = r.job;
+      if (j && j.running) {
+        body.replaceChildren(h('p', {}, `${j.done} van ${j.total} opgezocht, ${j.filled} prijzen ingevuld.`),
+          h('p', { class: 'meta' }, 'Je mag dit venster sluiten; het ophalen gaat gewoon door.'));
+        actions.replaceChildren(closeBtn());
+        setTimeout(async () => { if (body.isConnected) load(true); }, 1500);
+        return;
+      }
+      body.replaceChildren(...flat([
+        started && j && h('p', {}, `Klaar: bij ${items(j.filled)} de adviesprijs ingevuld.`),
+        started && j && j.error && h('div', { class: 'error' }, `${j.error}. Probeer het later nog eens; wat er al is ingevuld blijft staan.`),
+        !started && h('p', { class: 'meta' }, r.count ? `${items(r.count)} zonder prijs. De app vult de Nederlandse adviesprijs in (bron: Brickfact). Prijzen die er al staan blijven staan; lege dozen worden overgeslagen.`
+          : 'Alle Lego-items met een duidelijk setnummer hebben al een prijs.'),
+        started && j && list('Geen adviesprijs bekend (vaak oudere sets):', j.missing),
+        list('Geen duidelijk setnummer in de naam:', r.unclear)]));
+      actions.replaceChildren(...flat([closeBtn(), !started && r.count > 0 && h('button', { class: 'btn primary', onclick: async (e) => {
+        e.currentTarget.disabled = true;
+        try { await api('POST', '/api/lego-prices'); load(true); } catch (ex) { toast(ex.message, true); load(false); }
+      } }, 'Prijzen ophalen')]));
+    };
+    const load = async (started) => {
+      try { draw(await api('GET', '/api/lego-prices'), started); } catch (ex) { body.replaceChildren(h('div', { class: 'error' }, ex.message)); actions.replaceChildren(closeBtn()); }
+    };
+    actions.replaceChildren(closeBtn());
+    load(false);
+    return h('div', { class: 'dlg' }, h('h2', {}, 'Lego-prijzen aanvullen'), body, actions);
+  });
+}
+
 // Tag Lego of een subtag daarvan (Lego → Treinen).
 function isLegoTag(id) {
   const seen = new Set();
@@ -2100,6 +2145,7 @@ async function viewMore(token) {
         h('a', { class: 'btn', href: '#/trash' }, icon('trash'), 'Prullenbak'),
         h('a', { class: 'btn', href: '#/duplicates' }, icon('link'), 'Dubbelen opruimen'),
         h('button', { class: 'btn', onclick: () => legoDialog() }, icon('box'), 'Lego-sets aanvullen'),
+        h('button', { class: 'btn', onclick: () => legoPriceDialog() }, icon('box'), 'Lego-prijzen aanvullen'),
         isAdmin && h('button', { class: 'btn', onclick: () => fmsDialog().then((ok) => ok && draw()) }, icon('upload'), 'Find my stuff importeren'))),
       isAdmin && h('div', { class: 'section-title' }, 'Opnieuw beginnen'),
       isAdmin && h('div', { class: 'card' },
