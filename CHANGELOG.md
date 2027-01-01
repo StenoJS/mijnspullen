@@ -2,6 +2,15 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.19.0 — "Waar ligt…?" vragen aan Home Assistant (2027-01-01)
+
+- **Vraag het aan Assist, ook met je stem.** "Waar liggen de AA-batterijen?" geeft als antwoord bijvoorbeeld *AA-batterijen
+  (12 stuks) liggen in Keukenla*. Ligt iets op meerdere plekken, is het op of uitgeleend, dan hoor je dat ook.
+- Enkelvoud, meervoud, accenten en losse of aan elkaar geschreven woorden maken niet uit. Is er geen precieze treffer, dan
+  noemt de app wat erop lijkt.
+- De app gebruikt de Home Assistant-koppeling van de fotoherkenning; er is geen extra token nodig. Onder *Meer →
+  Koppelingen* zie je of de verbinding er is. Voor scripts is er ook `GET /api/where?q=…`. Geen databasewijziging.
+
 ## 1.18.0 — lege items verborgen bij bladeren (2027-01-01)
 
 - **Items met aantal 0 verborgen.** Bij bladeren staan ze niet meer in de lijst, net als lege dozen en ruimtes. Onderaan
