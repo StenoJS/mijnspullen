@@ -43,6 +43,14 @@ export const brickwatchUrl = (num) => `https://brickwat.ch/${encodeURIComponent(
 // Zoeken zonder accenten en hoofdletters: "Café" → "cafe" (de server doet hetzelfde).
 export const plain = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
+// Wat bladeren verbergt: lege dozen en ruimtes (ook dieper geen item) en items met aantal 0. Items in `keep` (id's die
+// op dit scherm nog voorraad hadden) blijven staan, anders verspringt de lijst terwijl je op − tikt.
+export function emptyInBrowse(things, keep = new Set()) {
+  return {
+    places: things.filter((t) => t.is_container && t.has_items === false),
+    items: things.filter((t) => !t.is_container && t.quantity <= 0 && !keep.has(t.id)),
+  };
+}
 export const flat = (...kids) => kids.flat(Infinity).filter((k) => k != null && k !== false);
 
 const ICONS = {

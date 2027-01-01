@@ -28,8 +28,12 @@ dan van wanneer die gegevens zijn; ze worden vanzelf bijgewerkt. Zoeken en wijzi
 - **Containers** zijn plekken: huis, kamer, kast, doos, la. Je kunt ze onbeperkt in elkaar zetten.
 - **Lege plekken verborgen**: een doos of ruimte waar (ook dieper) geen enkel item in staat, zie je bij bladeren niet.
   Onderaan de lijst staat dan bijvoorbeeld *3 lege plekken verborgen* met de knop *Tonen*. Bij Zoeken, bij
-  verplaatsen (plek kiezen) en bij lege dozen hergebruiken staan ze er gewoon wel. Een item met aantal 0 telt als
-  inhoud, net als een item met staat *Lege doos*: dat is een item, geen container.
+  verplaatsen (plek kiezen) en bij lege dozen hergebruiken staan ze er gewoon wel. Een doos met alleen items op 0 blijft
+  zichtbaar, net als een doos met een item met staat *Lege doos*: dat is een item, geen container.
+- **Items op 0 verborgen**: een item met aantal 0 zie je bij bladeren ook niet. Het telt mee in de regel onderaan
+  (*2 lege plekken en 5 items op 0 verborgen*) en *Tonen* haalt alles terug. Zet je een item met − op 0, dan blijft het
+  staan tot je de plek opnieuw opent; met vegen → **Op 0** verdwijnt het meteen. Bij Zoeken (ook *Heb ik nog niet*), bij
+  favorieten en op de boodschappenlijst staan ze er gewoon.
 - **Items** zijn de spullen zelf. Een item heeft een naam, aantal, en naar wens een omschrijving, foto's (tot 10),
   tags, barcode, prijs, houdbaarheidsdatum, een "bijna op"-drempel en notities.
 - **Hoofdfoto**: heeft een item of container meer dan één foto, dan staat linksboven op elke foto een sterretje. Tik

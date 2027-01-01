@@ -2,6 +2,13 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.18.0 — lege items verborgen bij bladeren (2027-01-01)
+
+- **Items met aantal 0 verborgen.** Bij bladeren staan ze niet meer in de lijst, net als lege dozen en ruimtes. Onderaan
+  staat hoeveel het er zijn, bijvoorbeeld *2 lege plekken en 5 items op 0 verborgen*, met de knop *Tonen*.
+- Zet je een item met − op 0, dan blijft het staan tot je de plek opnieuw opent. Met vegen → *Op 0* verdwijnt het meteen
+  (met *Ongedaan maken*). Zoeken, *Heb ik nog niet* en favorieten tonen items met aantal 0 gewoon. Geen databasewijziging.
+
 ## 1.17.0 — themakleur kiezen (2026-12-31)
 
 - **Kies je eigen kleur.** Onder *Meer → Themakleur* kies je groen (zoals het was), geel, oranje, roze, paars, blauw of
