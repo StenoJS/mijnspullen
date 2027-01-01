@@ -2,6 +2,11 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.23.0 — totaalbedrag bij Zoeken (2027-01-01)
+
+- Boven de zoekresultaten staat nu wat de gevonden items samen waard zijn (prijs × aantal), voor alles wat bij de
+  filters past. Kies bijvoorbeeld de tag Lego voor je Lego-totaal. Items zonder prijs tellen niet mee. Geen databasewijziging.
+
 ## 1.22.0 — adviesprijs bij Lego (2027-01-01)
 
 - **Prijs bij opzoeken.** *Lego-set opzoeken* vult nu ook de Nederlandse adviesprijs in. Een prijs die je zelf invulde

@@ -123,6 +123,8 @@ De filters staan in drie rijen: *Filter* (bijna op, verloopt, favoriet, heb ik n
 één regel; veeg opzij voor meer. Gekozen filters staan vooraan en hebben een ×.
 Zodra je iets typt, klappen de filters in tot één smalle regel met alleen wat je gekozen hebt (die blijven gewoon
 actief). Tik op *Filters* om alles weer te zien, of maak de zoekbalk leeg.
+Bovenaan de resultaten staat wat de gevonden items samen waard zijn (prijs × aantal, alleen items met een prijs). Je Lego-totaal
+zie je dus door de tag Lego te kiezen; zonder filter is het de waarde van alles.
 Zijn er meer dan 200 resultaten, dan staat onderaan hoeveel er getoond zijn, met *Meer tonen*.
 Onder elk resultaat staat waar het ligt. Is de regel te lang, dan wordt het begin ingekort en blijft de plek
 zelf (bijvoorbeeld **Doos 126**) altijd heel en vet zichtbaar: *Opslagr… › **Doos 126***. Op de computer zie je

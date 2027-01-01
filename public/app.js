@@ -675,7 +675,9 @@ async function viewSearch(q, token) {
     const r = await api('GET', '/api/things?' + p);
     if (stale(token) || no !== runNo) return; // een nieuwere zoekopdracht is al onderweg
     const left = r.total - r.things.length;
-    results.replaceChildren(...(r.things.length ? resultRows(r.things) : [h('div', { class: 'empty' }, 'Niets gevonden.')]),
+    const worth = r.value && r.value.total > 0 && h('div', { class: 'filter-note worth' },
+      h('span', {}, `${num(r.value.priced)} ${r.value.priced === 1 ? 'item' : 'items'} met een prijs, samen `, h('b', {}, money(r.value.total))));
+    results.replaceChildren(...(worth ? [worth] : []), ...(r.things.length ? resultRows(r.things) : [h('div', { class: 'empty' }, 'Niets gevonden.')]),
       ...(left > 0 ? [h('div', { class: 'filter-note' }, icon('search'), h('span', {}, `${num(r.things.length)} van ${num(r.total)} getoond`),
         h('button', { class: 'btn sm ghost', onclick: () => { limit += 500; run(true).catch((e) => toast(e.message, true)); } }, 'Meer tonen'))] : []));
   };
