@@ -282,8 +282,12 @@ function listThings(q) {
   const cond = where.length ? 'WHERE ' + where.join(' AND ') : '';
   const rows = db.prepare(`SELECT t.* FROM things t ${cond} ORDER BY ${order} LIMIT ${limit}`).all(...args);
   const total = rows.length < limit ? rows.length : db.prepare(`SELECT COUNT(*) c FROM things t ${cond}`).get(...args).c;
+  // Waarde van alles wat past bij de zoekopdracht (ook wat nog niet getoond is): prijs × aantal, alleen items met een prijs.
+  // Niet bij bladeren: dat antwoord moet gelijk blijven aan wat offline.js zelf uit de bewaarde lijst maakt.
+  const value = q.parent ? null : db.prepare(`SELECT COALESCE(SUM(t.price * t.quantity), 0) AS total, COUNT(*) AS priced FROM things t
+    ${cond ? cond + ' AND' : 'WHERE'} t.is_container = 0 AND t.quantity > 0 AND t.price IS NOT NULL`).get(...args);
   const names = allNames();
-  return { things: decorate(rows).map((r) => ({ ...r, path: pathOf(names, r.id).slice(0, -1) })), total };
+  return { ...(value && { value: { total: Math.round(value.total * 100) / 100, priced: value.priced } }), things: decorate(rows).map((r) => ({ ...r, path: pathOf(names, r.id).slice(0, -1) })), total };
 }
 
 // "Waar ligt …?": antwoord in een gewone zin, voor Home Assistant (spraak) en scripts.
