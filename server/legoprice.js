@@ -34,7 +34,8 @@ function createLegoPrice({ bricksetKey = () => null } = {}) {
 
   async function brickset(method, fields, timeout = 15000) {
     // POST: zo komt de sleutel niet in een adres (en dus niet in logs) terecht.
-    const r = await fetch(`${BRICKSET}/${method}`, { method: 'POST', signal: AbortSignal.timeout(timeout), headers: { 'User-Agent': 'MijnSpullen (self-hosted inventory)' }, body: new URLSearchParams(fields) });
+    const r = await fetch(`${BRICKSET}/${method}`, { method: 'POST', signal: AbortSignal.timeout(timeout), headers: { 'User-Agent': 'MijnSpullen (self-hosted inventory)' }, body: new URLSearchParams(fields) })
+      .catch(() => { throw new Error('Brickset is niet bereikbaar'); });
     let d = null;
     try { d = JSON.parse(await r.text()); } catch { /* geen JSON */ }
     if (!d) throw new Error(`Brickset gaf ${r.ok ? 'een onleesbaar antwoord' : `HTTP ${r.status}`}`);
