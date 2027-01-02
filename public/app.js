@@ -1664,6 +1664,26 @@ function aiDialog(info) {
   });
 }
 
+// Brickset-sleutel: tweede bron voor Lego-prijzen. De server controleert de sleutel voordat hij bewaard wordt.
+function bricksetDialog(info) {
+  return openDialog((close) => {
+    const keyI = h('input', { type: 'password', autocomplete: 'off', placeholder: info.configured ? 'Ingesteld' : 'Plak hier de sleutel', 'aria-label': 'Sleutel' });
+    const err = h('div', { class: 'error', role: 'alert' });
+    const save = async (key) => {
+      err.textContent = '';
+      try { const r = await api('PUT', '/api/integrations/brickset', { key }); toast(r.configured ? 'Brickset werkt' : 'Brickset staat uit'); close(r); } catch (ex) { err.textContent = ex.message; }
+    };
+    return h('div', { class: 'dlg' }, h('h2', {}, 'Lego-prijzen (Brickset)'),
+      h('p', { class: 'meta', style: 'margin:0' }, 'Weigert Brickfact een prijs, dan vraagt de app hem bij Brickset op. Daarvoor is een gratis sleutel nodig: ',
+        h('a', { href: 'https://brickset.com/tools/webservices/requestkey', target: '_blank', rel: 'noopener' }, 'sleutel aanvragen'), '. De sleutel wordt alleen op de server bewaard.'),
+      h('div', { class: 'field' }, h('label', {}, 'Sleutel (API key)'), keyI), err,
+      h('div', { class: 'dlg-actions' },
+        info.configured && h('button', { class: 'btn danger', onclick: () => save('') }, 'Uitzetten'),
+        h('button', { class: 'btn', onclick: () => close(false) }, 'Annuleren'),
+        h('button', { class: 'btn primary', onclick: () => { const k = keyI.value.trim(); if (k) save(k); else err.textContent = 'Plak eerst een sleutel'; } }, 'Opslaan')));
+  });
+}
+
 // ============ dubbelen ============
 async function viewDuplicates(token) {
   const load = async () => {
@@ -1853,7 +1873,7 @@ async function viewLabels(id, q, token) {
 // Doorzoekbare kiezer: hoofdtags op gebruik gesorteerd, subtags ingeklapt eronder, gekozen tags bovenaan.
 // multi: geeft een array met tag-id's terug (of undefined bij annuleren); anders één tag-object.
 // ============ Lego-prijzen aanvullen ============
-// Adviesprijs (Brickfact) bij alle Lego-items zonder prijs. De server werkt door, ook als dit venster dichtgaat.
+// Adviesprijs bij alle Lego-items zonder prijs. De server werkt door, ook als dit venster dichtgaat.
 function legoPriceDialog() {
   return openDialog((close) => {
     const body = h('div', { class: 'dlg-scroll' }, h('p', { class: 'meta' }, 'Laden…'));
@@ -1874,7 +1894,7 @@ function legoPriceDialog() {
       body.replaceChildren(...flat([
         started && j && h('p', {}, `Klaar: bij ${items(j.filled)} de adviesprijs ingevuld.`),
         started && j && j.error && h('div', { class: 'error' }, `${j.error}. Probeer het later nog eens; wat er al is ingevuld blijft staan.`),
-        !started && h('p', { class: 'meta' }, r.count ? `${items(r.count)} zonder prijs. De app vult de Nederlandse adviesprijs in (bron: Brickfact). Prijzen die er al staan blijven staan; lege dozen worden overgeslagen.`
+        !started && h('p', { class: 'meta' }, r.count ? `${items(r.count)} zonder prijs. De app vult de adviesprijs in (bron: Brickfact, en Brickset als dat is ingesteld). Prijzen die er al staan blijven staan; lege dozen worden overgeslagen.`
           : 'Alle Lego-items met een duidelijk setnummer hebben al een prijs.'),
         started && j && list('Geen adviesprijs bekend (vaak oudere sets):', j.missing),
         list('Geen duidelijk setnummer in de naam:', r.unclear)]));
@@ -2115,8 +2135,8 @@ function spoolmanDialog(info) {
 async function viewMore(token) {
   const draw = async () => {
     const isAdminQ = S.me.role === 'admin';
-    const [users, act, tokens, integ, backups, aiInfo, spool] = await Promise.all([api('GET', '/api/users'), api('GET', '/api/activity?limit=25'), api('GET', '/api/tokens'), api('GET', '/api/integrations'),
-      isAdminQ ? api('GET', '/api/backups') : null, isAdminQ ? api('GET', '/api/integrations/ai') : null, api('GET', '/api/integrations/spoolman')]);
+    const [users, act, tokens, integ, backups, aiInfo, spool, brick] = await Promise.all([api('GET', '/api/users'), api('GET', '/api/activity?limit=25'), api('GET', '/api/tokens'), api('GET', '/api/integrations'),
+      isAdminQ ? api('GET', '/api/backups') : null, isAdminQ ? api('GET', '/api/integrations/ai') : null, api('GET', '/api/integrations/spoolman'), isAdminQ ? api('GET', '/api/integrations/brickset') : null]);
     if (stale(token)) return;
     const main = shell('Meer', { tab: 'more' });
     const isAdmin = S.me.role === 'admin';
@@ -2181,6 +2201,9 @@ async function viewMore(token) {
             : 'Uit: vul het adres van Spoolman in')),
           spool.configured && h('button', { class: 'btn sm', onclick: () => spoolmanSync(draw) }, 'Nu syncen'),
           isAdmin && h('button', { class: 'btn sm', onclick: () => spoolmanDialog(spool).then((ok) => { if (ok) { if (ok.configured && !spool.configured) spoolmanSync(draw); else draw(); } }) }, spool.configured ? 'Wijzig' : 'Instellen')),
+        isAdmin && h('div', { class: 'userrow' }, h('div', { class: 'thumb' }, icon('box')), h('div', { class: 'main' }, h('b', {}, 'Lego-prijzen (Brickset)'),
+          h('div', { class: 'sub' }, brick.configured ? 'Aan: vult aan wat Brickfact niet geeft' : 'Uit: vraag een gratis sleutel aan')),
+          h('button', { class: 'btn sm', onclick: () => bricksetDialog(brick).then((ok) => { if (ok) draw(); }) }, brick.configured ? 'Wijzig' : 'Instellen')),
         h('div', { class: 'section-sub' }, 'API-tokens'),
         h('p', { class: 'meta', style: 'margin:0 0 6px' }, 'Voor Home Assistant, scripts of een app: stuur "Authorization: Bearer <token>" mee. Een token heeft jouw rechten.'),
         tokens.tokens.map((tk) => h('div', { class: 'userrow' }, h('div', { class: 'main' }, h('b', {}, tk.name), h('div', { class: 'sub' }, `${tk.prefix}… · ${tk.last_used_at ? 'laatst gebruikt ' + fmtDate(tk.last_used_at) : 'nog niet gebruikt'}`)),

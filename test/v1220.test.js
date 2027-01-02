@@ -94,7 +94,7 @@ test('aanvullen: alleen lege prijzen van Lego-items, met één regel in de activ
   assert.equal((await get(own)).price, 12.5);
   for (const id of [emptyBox, old, none, loose, other]) assert.equal((await get(id)).price, null);
   const acts = (await call('GET', '/api/activity')).body;
-  assert.equal(JSON.stringify(acts).split('adviesprijs in (Brickfact)').length - 1, 1);
+  assert.equal(JSON.stringify(acts).split('adviesprijs in').length - 1, 1);
 });
 
 test('bron onbereikbaar: ronde stopt met een melding', async () => {

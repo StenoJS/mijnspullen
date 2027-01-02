@@ -103,6 +103,8 @@ Tik **+** op de plek waar het ligt. Je kunt kiezen uit:
   bij *Opslaan* vervangen (kruisje bij de nieuwe foto = oude foto houden). Bij elk item met de tag Lego (of een subtag) en een setnummer in de naam staat achter het
   naamveld een klein Lego-hoofdje: tik erop voor de prijzen van die set op brickwat.ch. Staan er meer nummers in de
   naam, dan telt het nummer vooraan; nummers als *NCC-1701* tellen niet mee.
+- **Brickset-sleutel**: geeft Brickfact geen prijs, dan kan de app hem bij Brickset halen. Stel daarvoor één keer een gratis
+  sleutel in bij *Meer → Koppelingen → Lego-prijzen (Brickset)*. Het is de Duitse adviesprijs, of bij oude sets de Amerikaanse.
 - **Lego-prijzen**: bij het opzoeken komt ook de Nederlandse adviesprijs mee (bron: Brickfact), als het prijsveld nog leeg
   is. Voor Lego die er al in staat: *Meer → Lego-prijzen aanvullen*. Dat vult alleen lege prijzen, slaat lege dozen over en
   laat na afloop zien van welke sets geen adviesprijs bekend is (vooral oudere sets).

@@ -39,7 +39,7 @@ function requireImage(buf, mime) {
 
 const db = openDb(DATA_DIR);
 const lego = createLego(DATA_DIR);
-const legoPrice = createLegoPrice();
+const legoPrice = createLegoPrice({ bricksetKey: () => metaGet('brickset_key') });
 // Lego-database alvast op de achtergrond laden (en in de log laten zien of dat lukt).
 if (require.main === module) setTimeout(() => lego.load().then(() => console.log(`Lego-database geladen (${lego.size()} sets)`)).catch((e) => console.warn(e.message)), 15000).unref();
 ai.init((key) => { const r = db.prepare('SELECT value FROM meta WHERE key = ?').get(key); return r ? r.value : null; });
@@ -908,7 +908,7 @@ route('GET', '/api/lego/:code', USER, async ({ params }) => {
 async function legoRrp(set) {
   const n = priceSetNumber(set.number);
   if (!n) return null;
-  try { return await legoPrice.lookup(n, 6000); } catch (e) { console.warn(`Lego-adviesprijs ${n}: ${e.message}`); return null; }
+  try { return await legoPrice.lookup(n, 8000); } catch (e) { console.warn(`Lego-adviesprijs ${n}: ${e.message}`); return null; }
 }
 // Lego-items zonder prijs, met een eenduidig setnummer in de naam. Lege dozen niet: die zijn de adviesprijs niet waard.
 function legoWithoutPrice() {
@@ -929,7 +929,7 @@ route('POST', '/api/lego-prices', USER, ({ user }) => {
     apply: (it, price) => upd.run(price, user.id, now(), it.id).changes > 0,
     done: (j) => {
       if (!j.filled) return;
-      logActivity(user, null, 'lego', `${user.display_name} vulde bij ${j.filled} Lego-items de adviesprijs in (Brickfact)`);
+      logActivity(user, null, 'lego', `${user.display_name} vulde bij ${j.filled} Lego-items de adviesprijs in`);
       changed(user, 'thing', null);
     },
   }) };
@@ -1593,6 +1593,16 @@ route('POST', '/api/integrations/ha/test', ADMIN, async ({ user }) => {
   return { ok: true };
 });
 route('POST', '/api/integrations/ha/expiring', ADMIN, async () => ({ result: await jobs.notifyExpiring(true) }));
+// Brickset: tweede bron voor Lego-adviesprijzen. De sleutel blijft op de server en gaat nooit terug naar de app.
+route('GET', '/api/integrations/brickset', ADMIN, () => ({ configured: !!metaGet('brickset_key') }));
+route('PUT', '/api/integrations/brickset', ADMIN, async ({ req, user }) => {
+  const key = str((await readJson(req)).key, 200);
+  if (key) { try { await legoPrice.checkKey(key); } catch (e) { throw bad(e.message); } }
+  metaSet('brickset_key', key);
+  legoPrice.reset();
+  logActivity(user, null, 'settings', `${user.display_name} ${key ? 'stelde Brickset in' : 'zette Brickset uit'} voor Lego-prijzen`);
+  return { configured: !!key };
+});
 // Spoolman: filament (spoelen) als items. Instellen door de beheerder, syncen mag iedereen.
 route('GET', '/api/integrations/spoolman', USER, () => spoolman.info());
 route('PUT', '/api/integrations/spoolman', ADMIN, async ({ req, user }) => {
