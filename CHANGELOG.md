@@ -2,6 +2,14 @@
 
 Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat in [HANDLEIDING.md](HANDLEIDING.md).
 
+## 1.25.0 — Brickset als tweede bron voor Lego-prijzen (2027-01-02)
+
+- Brickfact weigert sommige servers ("te druk"). Met een gratis Brickset-sleutel haalt de app de adviesprijs dan daar op.
+  Instellen: *Meer → Koppelingen → Lego-prijzen (Brickset)*. De app controleert de sleutel meteen.
+  De sleutel mag ook als `BRICKSET_KEY` in de stack staan.
+- Brickset geeft de Duitse adviesprijs in euro's. Is die er niet (oude sets), dan neemt de app de Amerikaanse prijs één op
+  één over als euro. Zonder sleutel verandert er niets. Geen databasewijziging.
+
 ## 1.24.0 — totaalbedrag per plek (2027-01-01)
 
 - Open een plek en je ziet wat alles daarin samen waard is, ook wat er in dozen in zit. In de lijst staat het bedrag
