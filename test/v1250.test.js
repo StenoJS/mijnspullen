@@ -87,3 +87,8 @@ test('sleutel instellen: foute wordt geweigerd, goede komt niet terug naar de ap
   assert.equal((await call('GET', `/api/things/${ids[2]}`)).body.thing.price, 89.99);
   assert.deepEqual((await call('PUT', '/api/integrations/brickset', { key: '' })).body, { configured: false });
 });
+test('sleutel uit de stack werkt ook', async () => {
+  process.env.BRICKSET_KEY = 'goed';
+  assert.deepEqual((await call('GET', '/api/integrations/brickset')).body, { configured: true, stack: true });
+  delete process.env.BRICKSET_KEY;
+});

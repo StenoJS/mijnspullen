@@ -6,7 +6,7 @@ Overzicht van alle koppelingen en waar je ze beheert. Hier staan geen geheimen i
 |---|---|---|---|
 | App | https://spullen.steno.nl | De webapp (PWA). Het eerste account is beheerder. | Wachtwoorden: in de app-database |
 | Code | GitHub `StenoJS/mijnspullen` (publiek), branch `claude/project-thread-12qyas` | Broncode, README | Nee |
-| Container | Portainer → Stacks → `mijn-spullen` (id 27, endpoint 1) | Bouwt uit Git, netwerk `hassio`, poort 3000. Data in volume `mijn-spullen-data` (`/data`). | Stack-env: `APP_URL`, `HA_WEBHOOK_URL` (bevat het webhook-id) |
+| Container | Portainer → Stacks → `mijn-spullen` (id 27, endpoint 1) | Bouwt uit Git, netwerk `hassio`, poort 3000. Data in volume `mijn-spullen-data` (`/data`). | Stack-env: `APP_URL`, `HA_WEBHOOK_URL` (bevat het webhook-id), `BRICKSET_KEY` |
 | Uitrollen | Portainer → stack → "Pull and redeploy" (met "Re-pull image") | Automatisch bijwerken staat niet aan, dus uitrollen gaat met de hand | — |
 | Proxy en SSL | Nginx Proxy Manager → Proxy host 32 → `mijn-spullen:3000` | Let's Encrypt-certificaat 43. Uploads tot 200 MB, buffering uit (live updates). | Nee |
 | Meldingen naar Telegram | HA → Automatiseringen → "Mijn Spullen: meldingen (bijna op, houdbaarheid)" | Webhook (alleen lokaal) → `notify.telegram_jeroen`. Ontvangt: bijna op, houdbaarheid, te laat terug, boodschappenlijst. | Webhook-id: in de automation en in de stack-env |
@@ -16,7 +16,7 @@ Overzicht van alle koppelingen en waar je ze beheert. Hier staan geen geheimen i
 | Spoolman (filament) | App: Meer → Koppelingen → Spoolman. Spoolman zelf: container `spoolman` (netwerk `hassio`, poort 8000; op de host 7912) | Eenrichtingssync Spoolman → Mijn Spullen: elke spoel een item met tag Filament. Handmatig of elk uur. | Geen: Spoolman heeft geen login, alleen het adres staat in de app-database |
 | Plaatjes van internet | App: item → Foto's → Internet | De server zoekt op Wikipedia en Wikimedia Commons; alleen het zoekwoord gaat naar buiten. Gratis. | Geen: werkt zonder sleutel |
 | Lego-adviesprijzen | App: *Lego-set opzoeken* en Meer → Lego-prijzen aanvullen | De server vraagt de Nederlandse adviesprijs op bij Brickfact (`mcp.brickfact.com`); alleen het setnummer gaat naar buiten. Gratis. Uitzetten: `LEGO_PRICE_URL=uit`. | Geen: werkt zonder sleutel |
-| Brickset (tweede bron) | App: Meer → Koppelingen → Lego-prijzen (Brickset) | Adviesprijs als Brickfact niets geeft; alleen setnummers gaan naar buiten. Gratis, tot 100 verzoeken per dag. Sleutel aanvragen: https://brickset.com/tools/webservices/requestkey | Sleutel: alleen in de app-database |
+| Brickset (tweede bron) | App: Meer → Koppelingen → Lego-prijzen (Brickset) | Adviesprijs als Brickfact niets geeft; alleen setnummers gaan naar buiten. Gratis, tot 100 verzoeken per dag. Sleutel aanvragen: https://brickset.com/tools/webservices/requestkey | Sleutel: VaultWarden "Brickset API" → stack-env `BRICKSET_KEY`, of in de app (die gaat voor; app-database) |
 | API-tokens van de app | App: Meer → Koppelingen → API-tokens | Voor scripts en HA-sensoren (`Authorization: Bearer ms_…`) | Alleen een hash in de app-database |
 | Back-ups | App: Meer → Back-ups, en elke nacht automatisch om 03:00 in `/data/backups` (laatste 14) | Database, plus een volledige download met foto's | — |
 | Back-up naar de NAS | Portainer → stack `ha-docker-backup`, elke zondag 02:00 UTC | Alle Docker-volumes, dus ook `mijn-spullen-data` met foto's en databaseback-ups. Stuurt een Telegram-bericht als het lukt of mislukt. | NAS-wachtwoord: in de stack-env |

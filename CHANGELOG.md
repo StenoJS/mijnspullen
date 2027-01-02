@@ -6,6 +6,7 @@ Alle versies van Mijn Spullen, nieuwste bovenaan. Hoe je de app gebruikt staat i
 
 - Brickfact weigert sommige servers ("te druk"). Met een gratis Brickset-sleutel haalt de app de adviesprijs dan daar op.
   Instellen: *Meer → Koppelingen → Lego-prijzen (Brickset)*. De app controleert de sleutel meteen.
+  De sleutel mag ook als `BRICKSET_KEY` in de stack staan.
 - Brickset geeft de Duitse adviesprijs in euro's. Is die er niet (oude sets), dan neemt de app de Amerikaanse prijs één op
   één over als euro. Zonder sleutel verandert er niets. Geen databasewijziging.
 

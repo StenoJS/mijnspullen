@@ -1667,7 +1667,7 @@ function aiDialog(info) {
 // Brickset-sleutel: tweede bron voor Lego-prijzen. De server controleert de sleutel voordat hij bewaard wordt.
 function bricksetDialog(info) {
   return openDialog((close) => {
-    const keyI = h('input', { type: 'password', autocomplete: 'off', placeholder: info.configured ? 'Ingesteld' : 'Plak hier de sleutel', 'aria-label': 'Sleutel' });
+    const keyI = h('input', { type: 'password', autocomplete: 'off', placeholder: info.stack ? 'Ingesteld via de stack' : info.configured ? 'Ingesteld' : 'Plak hier de sleutel', 'aria-label': 'Sleutel' });
     const err = h('div', { class: 'error', role: 'alert' });
     const save = async (key) => {
       err.textContent = '';
@@ -1678,7 +1678,7 @@ function bricksetDialog(info) {
         h('a', { href: 'https://brickset.com/tools/webservices/requestkey', target: '_blank', rel: 'noopener' }, 'sleutel aanvragen'), '. De sleutel wordt alleen op de server bewaard.'),
       h('div', { class: 'field' }, h('label', {}, 'Sleutel (API key)'), keyI), err,
       h('div', { class: 'dlg-actions' },
-        info.configured && h('button', { class: 'btn danger', onclick: () => save('') }, 'Uitzetten'),
+        info.configured && !info.stack && h('button', { class: 'btn danger', onclick: () => save('') }, 'Uitzetten'),
         h('button', { class: 'btn', onclick: () => close(false) }, 'Annuleren'),
         h('button', { class: 'btn primary', onclick: () => { const k = keyI.value.trim(); if (k) save(k); else err.textContent = 'Plak eerst een sleutel'; } }, 'Opslaan')));
   });

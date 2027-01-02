@@ -14,6 +14,7 @@ services:
       HA_WEBHOOK_URL: ${HA_WEBHOOK_URL:-}                    # bijv. http://homeassistant:8123/api/webhook/<id>
       NOTIFY_DAYS: ${NOTIFY_DAYS:-7}                         # houdbaarheid: zoveel dagen vooruit melden
       NOTIFY_HOUR: ${NOTIFY_HOUR:-8}
+      BRICKSET_KEY: ${BRICKSET_KEY:-}                        # optioneel: Lego-prijzen via Brickset (kan ook in de app)
       BACKUP_HOUR: ${BACKUP_HOUR:-3}
       BACKUP_KEEP: ${BACKUP_KEEP:-14}
     volumes:

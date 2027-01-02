@@ -39,7 +39,10 @@ function requireImage(buf, mime) {
 
 const db = openDb(DATA_DIR);
 const lego = createLego(DATA_DIR);
-const legoPrice = createLegoPrice({ bricksetKey: () => metaGet('brickset_key') });
+// Sleutel uit de app gaat voor; anders die uit de stack (BRICKSET_KEY, te vullen vanuit VaultWarden).
+const bricksetKey = () => metaGet('brickset_key') || (process.env.BRICKSET_KEY || '').trim();
+const bricksetStatus = () => ({ configured: !!bricksetKey(), ...(bricksetKey() && !metaGet('brickset_key') ? { stack: true } : {}) });
+const legoPrice = createLegoPrice({ bricksetKey });
 // Lego-database alvast op de achtergrond laden (en in de log laten zien of dat lukt).
 if (require.main === module) setTimeout(() => lego.load().then(() => console.log(`Lego-database geladen (${lego.size()} sets)`)).catch((e) => console.warn(e.message)), 15000).unref();
 ai.init((key) => { const r = db.prepare('SELECT value FROM meta WHERE key = ?').get(key); return r ? r.value : null; });
@@ -1594,14 +1597,14 @@ route('POST', '/api/integrations/ha/test', ADMIN, async ({ user }) => {
 });
 route('POST', '/api/integrations/ha/expiring', ADMIN, async () => ({ result: await jobs.notifyExpiring(true) }));
 // Brickset: tweede bron voor Lego-adviesprijzen. De sleutel blijft op de server en gaat nooit terug naar de app.
-route('GET', '/api/integrations/brickset', ADMIN, () => ({ configured: !!metaGet('brickset_key') }));
+route('GET', '/api/integrations/brickset', ADMIN, () => bricksetStatus());
 route('PUT', '/api/integrations/brickset', ADMIN, async ({ req, user }) => {
   const key = str((await readJson(req)).key, 200);
   if (key) { try { await legoPrice.checkKey(key); } catch (e) { throw bad(e.message); } }
   metaSet('brickset_key', key);
   legoPrice.reset();
   logActivity(user, null, 'settings', `${user.display_name} ${key ? 'stelde Brickset in' : 'zette Brickset uit'} voor Lego-prijzen`);
-  return { configured: !!key };
+  return bricksetStatus();
 });
 // Spoolman: filament (spoelen) als items. Instellen door de beheerder, syncen mag iedereen.
 route('GET', '/api/integrations/spoolman', USER, () => spoolman.info());
